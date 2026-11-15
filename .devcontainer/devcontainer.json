@@ -1,0 +1,9 @@
+{
+  "name": "Ledger Frontend (React+Vite)",
+  "build": { "dockerfile": "Dockerfile" },
+  "remoteUser": "dev",
+  "forwardPorts": [5173],
+  "customizations": {
+    "vscode": { "settings": { "npm.packageManager": "pnpm" } }
+  }
+}
