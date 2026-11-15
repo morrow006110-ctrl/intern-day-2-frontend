@@ -1,22 +1,22 @@
+/* 古风雪景主题：雾雪山水背景 + 宣纸卡片 + 朱砂点缀
+   灵感来源：雾雪山居图 —— 灰蓝雪调、水墨留白、一抹红衣 */
 :root {
-  --bg: #f6f7f9;
-  --surface: #ffffff;
-  --border: #e5e7eb;
-  --text: #1f2933;
-  --text-muted: #6b7280;
-  --primary: #2f6fed;
-  --primary-hover: #2559c4;
-  --income: #15803d;
-  --expense: #c2410c;
-  --danger: #b91c1c;
-  --radius: 12px;
-  --shadow: 0 1px 2px rgba(16, 24, 40, 0.04), 0 8px 24px rgba(16, 24, 40, 0.06);
+  --ink: #2c2a26;
+  --text-muted: #77716a;
+  --surface: rgba(253, 251, 246, 0.88);
+  --surface-strong: rgba(255, 253, 249, 0.94);
+  --border: rgba(44, 42, 38, 0.16);
+  --primary: #9e2b25;
+  --primary-hover: #7f201c;
+  --income: #3f6e5a;
+  --expense: #a5522e;
+  --danger: #9e2b25;
+  --radius: 10px;
+  --shadow: 0 2px 6px rgba(44, 42, 38, 0.08), 0 16px 40px rgba(44, 42, 38, 0.14);
 
   color-scheme: light;
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei',
-    sans-serif;
-  color: var(--text);
-  background-color: var(--bg);
+  font-family: 'Songti SC', 'STSong', 'Noto Serif SC', 'SimSun', 'FangSong', serif;
+  color: var(--ink);
 }
 
 * {
@@ -26,7 +26,12 @@
 body {
   margin: 0;
   min-height: 100vh;
-  background: var(--bg);
+  background-color: #e8e6df;
+  background-image: linear-gradient(rgba(240, 240, 236, 0.35), rgba(240, 240, 236, 0.1) 40%, rgba(236, 238, 236, 0.25)),
+    url('/bg-landscape.jpg');
+  background-size: cover, cover;
+  background-position: center, center;
+  background-attachment: fixed;
 }
 
 h1,
@@ -38,7 +43,7 @@ p {
 .page {
   width: min(880px, 100%);
   margin: 0 auto;
-  padding: 32px 20px 48px;
+  padding: 40px 20px 56px;
   display: flex;
   flex-direction: column;
   gap: 20px;
@@ -54,7 +59,8 @@ p {
 .hint {
   color: var(--text-muted);
   font-size: 13px;
-  line-height: 1.6;
+  line-height: 1.7;
+  letter-spacing: 0.02em;
 }
 
 .card {
@@ -62,7 +68,8 @@ p {
   border: 1px solid var(--border);
   border-radius: var(--radius);
   box-shadow: var(--shadow);
-  padding: 20px;
+  backdrop-filter: blur(12px);
+  padding: 22px;
   display: flex;
   flex-direction: column;
   gap: 16px;
@@ -79,16 +86,32 @@ p {
 .card__title {
   font-size: 16px;
   font-weight: 600;
+  letter-spacing: 0.08em;
 }
 
 /* 登录页 */
 .login-card {
-  width: min(360px, 100%);
+  width: min(380px, 100%);
+  padding: 32px 30px;
+  gap: 18px;
 }
 
 .login-title {
-  font-size: 24px;
-  font-weight: 700;
+  font-size: 28px;
+  font-weight: 600;
+  letter-spacing: 0.28em;
+  text-indent: 0.28em; /* 平衡字距造成的偏移 */
+}
+
+/* 标题下的朱砂短线 */
+.login-title::after {
+  content: '';
+  display: block;
+  width: 36px;
+  height: 3px;
+  margin-top: 10px;
+  background: var(--primary);
+  border-radius: 2px;
 }
 
 .field {
@@ -104,45 +127,48 @@ p {
 .field__label {
   font-size: 12px;
   color: var(--text-muted);
+  letter-spacing: 0.06em;
 }
 
 .input {
   width: 100%;
   padding: 10px 12px;
   font-size: 14px;
-  color: var(--text);
-  background: #fff;
+  font-family: inherit;
+  color: var(--ink);
+  background: var(--surface-strong);
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: 8px;
   outline: none;
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
 .input:focus {
   border-color: var(--primary);
-  box-shadow: 0 0 0 3px rgba(47, 111, 237, 0.12);
+  box-shadow: 0 0 0 3px rgba(158, 43, 37, 0.12);
 }
 
 .input:disabled {
-  background: #f3f4f6;
+  background: rgba(44, 42, 38, 0.06);
   color: var(--text-muted);
 }
 
 .button {
   padding: 9px 16px;
   font-size: 14px;
-  font-weight: 500;
-  color: var(--text);
-  background: #fff;
+  font-family: inherit;
+  letter-spacing: 0.04em;
+  color: var(--ink);
+  background: var(--surface-strong);
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: 8px;
   cursor: pointer;
   transition: background 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
 }
 
 .button:hover:not(:disabled) {
-  border-color: #cbd5e1;
-  background: #f9fafb;
+  border-color: rgba(44, 42, 38, 0.3);
+  background: #fffdf8;
 }
 
 .button:disabled {
@@ -151,7 +177,7 @@ p {
 }
 
 .button--primary {
-  color: #fff;
+  color: #fdf9f3;
   background: var(--primary);
   border-color: var(--primary);
 }
@@ -163,6 +189,9 @@ p {
 
 .button--block {
   width: 100%;
+  padding: 11px 16px;
+  letter-spacing: 0.3em;
+  text-indent: 0.3em;
 }
 
 .button--ghost {
@@ -172,13 +201,13 @@ p {
 
 .button--danger {
   color: var(--danger);
-  border-color: #f3d1d1;
-  background: #fff;
+  border-color: rgba(158, 43, 37, 0.35);
+  background: transparent;
 }
 
 .button--danger:hover:not(:disabled) {
-  background: #fdf2f2;
-  border-color: #f0bcbc;
+  background: rgba(158, 43, 37, 0.08);
+  border-color: var(--danger);
 }
 
 .button--small {
@@ -193,13 +222,13 @@ p {
   gap: 12px;
   padding: 10px 12px;
   font-size: 13px;
-  border-radius: 10px;
+  border-radius: 8px;
 }
 
 .alert--error {
   color: var(--danger);
-  background: #fdf2f2;
-  border: 1px solid #f6d5d5;
+  background: rgba(158, 43, 37, 0.08);
+  border: 1px solid rgba(158, 43, 37, 0.3);
 }
 
 /* 顶部 */
@@ -211,10 +240,23 @@ p {
   flex-wrap: wrap;
 }
 
+/* 顶部信息直接压在山水背景上，垫一张宣纸小签条保证可读 */
+.topbar .hint {
+  display: inline-block;
+  color: #454138;
+  font-weight: 500;
+  padding: 5px 12px;
+  background: rgba(253, 251, 246, 0.78);
+  border: 1px solid rgba(44, 42, 38, 0.12);
+  border-radius: 6px;
+  backdrop-filter: blur(6px);
+}
+
 .topbar__title {
-  font-size: 22px;
-  font-weight: 700;
-  margin-bottom: 4px;
+  font-size: 26px;
+  font-weight: 600;
+  letter-spacing: 0.2em;
+  margin-bottom: 6px;
 }
 
 /* 汇总 */
@@ -229,6 +271,7 @@ p {
   border: 1px solid var(--border);
   border-radius: var(--radius);
   box-shadow: var(--shadow);
+  backdrop-filter: blur(12px);
   padding: 14px 16px;
   display: flex;
   flex-direction: column;
@@ -238,6 +281,7 @@ p {
 .stat__label {
   font-size: 12px;
   color: var(--text-muted);
+  letter-spacing: 0.08em;
 }
 
 .stat__value {
@@ -258,24 +302,25 @@ p {
 .kind-switch {
   display: inline-flex;
   padding: 3px;
-  background: #f3f4f6;
-  border-radius: 10px;
+  background: rgba(44, 42, 38, 0.08);
+  border-radius: 8px;
 }
 
 .kind-switch__item {
   padding: 6px 14px;
   font-size: 13px;
+  font-family: inherit;
   color: var(--text-muted);
   background: transparent;
   border: none;
-  border-radius: 8px;
+  border-radius: 6px;
   cursor: pointer;
 }
 
 .kind-switch__item.is-active {
-  color: var(--text);
-  background: #fff;
-  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.08);
+  color: var(--primary);
+  background: var(--surface-strong);
+  box-shadow: 0 1px 2px rgba(44, 42, 38, 0.12);
 }
 
 .form-grid {
@@ -300,6 +345,7 @@ p {
   text-align: center;
   color: var(--text-muted);
   font-size: 14px;
+  letter-spacing: 0.04em;
 }
 
 .record-list {
@@ -316,7 +362,7 @@ p {
   justify-content: space-between;
   gap: 12px;
   padding: 12px 0;
-  border-top: 1px solid var(--border);
+  border-top: 1px dashed rgba(44, 42, 38, 0.18);
   flex-wrap: wrap;
 }
 
@@ -334,23 +380,24 @@ p {
 .tag {
   padding: 2px 8px;
   font-size: 12px;
-  border-radius: 999px;
+  border-radius: 3px;
   white-space: nowrap;
+  letter-spacing: 0.06em;
 }
 
 .tag--income {
   color: var(--income);
-  background: #e9f7ee;
+  background: rgba(63, 110, 90, 0.12);
 }
 
 .tag--expense {
   color: var(--expense);
-  background: #fdeee5;
+  background: rgba(165, 82, 46, 0.12);
 }
 
 .record__category {
   font-size: 14px;
-  font-weight: 500;
+  font-weight: 600;
 }
 
 .record__note {
@@ -393,7 +440,12 @@ p {
   gap: 12px;
   flex-wrap: wrap;
   font-size: 12px;
-  color: var(--text-muted);
+  color: #57524a;
+  padding: 8px 14px;
+  background: rgba(253, 251, 246, 0.72);
+  border: 1px solid rgba(44, 42, 38, 0.1);
+  border-radius: 8px;
+  backdrop-filter: blur(6px);
 }
 
 @media (max-width: 640px) {
