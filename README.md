@@ -25,6 +25,31 @@ GET /auth/me 显示用户名 → 记账操作 → 退出调 POST /auth/logout �
 GET /health、POST /auth/login 免登录；GET /auth/me、POST /auth/logout、
 GET /records?month=、POST /records、DELETE /records/{id}、
 GET /records/summary?month= 均需登录。字段以后端 README「接口约定」表为准。
+登录后的记账页还通过 Runtime 调用 POST /agent（AG-UI 事件流），见下节。
+
+## Agent 对话（第三天）
+链路：浏览器 → `/api/copilotkit`（Vite 代理）→ CopilotKit Runtime（`server/runtime.mjs`）
+→ 后端 `POST /agent` → 模型服务。
+
+- 前端注册的 Agent 标识为 `ledger_assistant`，与后端 Agent 的 `name` 一一对应。
+- 令牌不进 Runtime 的初始化配置：每次请求由 Provider 的 `headers` 从 localStorage 读当前令牌，
+  Runtime 再原样转发给后端；Runtime 在转发前用 `GET /auth/me` 校验一次，未登录直接返回 401，
+  不建立事件流。后端始终是唯一鉴权方，页面上隐藏入口不算保护。
+- 抽屉内可输入问题、逐字显示回复，并有发送中与失败提示；空输入直接忽略，发送中重复提交被拦掉。
+- 失败处理：事件流开始前 401 → 清凭证回登录页；开始后运行出错 → 提示「回复中断」并可重试。
+
+启动方式（两个进程）：
+
+```bash
+docker compose up --build -d    # web 5173 + runtime 3001
+# 或本机分别执行
+pnpm dev
+pnpm run dev:runtime
+```
+
+环境变量：
+- `COPILOT_RUNTIME_URL`：Vite 代理目标，默认 `http://localhost:3001`；compose 内为 `http://runtime:3001`
+- `AGENT_BACKEND_URL`：Runtime 访问后端的地址，compose 内默认 `http://host.docker.internal:8000`
 
 ## 环境变量
 - VITE_API_BASE_URL：后端基地址，默认 http://localhost:8000
@@ -55,6 +80,23 @@ docker compose 启动在 http://localhost:8000 。
 | 网络异常 | docker compose stop api 后尝试登录 | 提示“网络异常，无法连接后端服务”；start api 后重新登录成功 |
 
 页面截图见 PR「演示截图」。
+
+## 第三天 Agent 联调实测（2026-11-19）
+前后端分别用 compose 启动在 8000 / 5173(3001)，模型用 OpenAI 兼容服务（本机 `.env` 配置，不入库）。
+
+| 检查项 | 实际操作 | 结果 |
+| --- | --- | --- |
+| Runtime 已注册 | `GET /api/copilotkit/info` | 200，`agents` 含 `ledger_assistant` |
+| 未登录拦截 | `POST /api/copilotkit/agent/ledger_assistant/run` 不带凭证 | 401 `{"detail":"未登录或登录已失效"}`，未建立事件流 |
+| 正常提问 | 抽屉输入「2026-11 这个月花了多少？」 | 逐字显示：支出 25.50，收入 3000.00，结余 2974.50 |
+| 两轮上下文 | 追问「那这个月有几笔支出？」 | 回答「1 笔，金额 25.50」，沿用上一轮月份，未重复问月份 |
+| 令牌失效 | localStorage 换成无效令牌后发送 | 清空凭证并回到登录页，未发起对话 |
+| 浏览器控制台 | 两轮对话全程 | 无 pageerror，无未捕获异常 |
+| 发送中状态 | 提问后到回复完成之间 | 输入框与按钮禁用，助手消息位置显示「正在回复…」 |
+| 事件流中途出错 | 未构造（需要模型侧异常） | 代码路径：`runAgent` 抛错 → 「回复中断，请稍后重试」+ 重试按钮，尚未实测 |
+
+截图：`_shots/agent-chat-1.png`（首轮）、`_shots/agent-chat-2.png`（两轮）、`_shots/agent-chat-401.png`（令牌失效回登录页）。
+
 
 ## 已知问题与限制
 token 存 localStorage 有 XSS 风险，仅练习用；无注册与多账号；数据持久化行为
