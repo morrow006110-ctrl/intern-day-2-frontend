@@ -56,6 +56,8 @@ function AgentChat() {
   const [error, setError] = useState<string | null>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
+  // 主动新建对话时中断当前运行，被中断的那次运行不应把错误写回界面
+  const clearingRef = useRef(false)
 
   const messages = agent.messages.filter((item) => item.role === 'user' || item.role === 'assistant')
   const last = messages[messages.length - 1]
@@ -80,9 +82,10 @@ function AgentChat() {
       await fetchMe()
       await agent.runAgent({ runId: crypto.randomUUID() })
     } catch (err) {
-      setError(describeRunError(err))
+      if (!clearingRef.current) setError(describeRunError(err))
     } finally {
       setSending(false)
+      clearingRef.current = false
     }
   }, [agent])
 
@@ -95,13 +98,29 @@ function AgentChat() {
         agent.addMessage({ id: crypto.randomUUID(), role: 'user', content: question })
         await agent.runAgent({ runId: crypto.randomUUID() })
       } catch (err) {
-        setError(describeRunError(err))
+        if (!clearingRef.current) setError(describeRunError(err))
       } finally {
         setSending(false)
+        clearingRef.current = false
       }
     },
     [agent],
   )
+
+  /** 新建对话：中断正在进行的运行并清空本轮消息，历史只存在页面内存里，服务端不保存 */
+  const startNewChat = useCallback(() => {
+    if (agent.isRunning || sending) {
+      clearingRef.current = true
+      agent.abortRun()
+    }
+    agent.setMessages([])
+    setError(null)
+    setSending(false)
+    setInput('')
+    inputRef.current?.focus()
+  }, [agent, sending])
+
+  const canClear = messages.length > 0 || error !== null
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -131,6 +150,19 @@ function AgentChat() {
 
   return (
     <div className="agent-chat">
+      <div className="agent-chat__bar">
+        <span className="agent-chat__bar-hint">仅保留本次对话</span>
+        <button
+          className="button button--ghost button--small"
+          type="button"
+          onClick={startNewChat}
+          disabled={!canClear}
+          title="清空当前对话，不保留历史"
+        >
+          新建对话
+        </button>
+      </div>
+
       <div className="agent-chat__scroll" ref={scrollRef} role="log" aria-live="polite" aria-label="对话记录">
         {messages.length === 0 && !showPending ? (
           <div className="agent-chat__empty">

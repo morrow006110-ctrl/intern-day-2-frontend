@@ -567,6 +567,21 @@ p {
   min-height: 0;
 }
 
+.agent-chat__bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 18px;
+  border-bottom: 1px solid var(--border);
+}
+
+.agent-chat__bar-hint {
+  font-size: 12px;
+  color: var(--text-muted);
+  letter-spacing: 0.04em;
+}
+
 .agent-chat__scroll {
   flex: 1;
   display: flex;

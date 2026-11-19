@@ -47,6 +47,66 @@ pnpm dev
 pnpm run dev:runtime
 ```
 
+### 地址与调用方向
+
+| 环节 | 宿主机地址 | Compose 内地址 | 说明 |
+| --- | --- | --- | --- |
+| 浏览器 | http://localhost:5173 | — | 只访问这一个地址 |
+| Vite 代理 | `/api/copilotkit` | `http://runtime:3001` | 同源转发，浏览器不直连 3001 |
+| CopilotKit Runtime | http://localhost:3001 | `http://runtime:3001` | `node server/runtime.mjs`，与 web 同镜像、不同命令 |
+| Python AG-UI | http://localhost:8000/agent | `http://host.docker.internal:8000` | `POST`，响应 `Content-Type: text/event-stream` |
+
+调用方向只有一条：浏览器 → Vite(5173) → Runtime(3001) → FastAPI(8000) → 模型服务。
+返回方向是同一连接上的事件流，不存在第二条回调。
+
+### 两个 Compose 项目之间怎么通
+
+前后端是两个**独立**的 Compose 项目，服务名只在各自项目内可解析，所以 Runtime 里不能写 `http://backend:8000`。这里走 Docker Desktop 提供的宿主域名 `host.docker.internal`，`AGENT_BACKEND_URL` 默认值就是 `http://host.docker.internal:8000`。
+
+没有创建共享 Docker 网络，因此启动时不需要额外的 `docker network create`。若以后改成共享网络，需要在两个 compose 文件里声明同一个 external network，并把创建命令写进两边 README，不能只在某一侧配置。
+
+### 用什么方式连接 Python Agent
+
+`server/runtime.mjs` 按 CopilotKit 官方 Microsoft Agent Framework 集成页的写法，用 `@ag-ui/client`（1.0.5）的 `HttpAgent` 包住后端 `/agent`：
+
+```js
+agents: ({ request }) => ({
+  ledger_assistant: new HttpAgent({ url: `${BACKEND_URL}/agent`, headers }),
+})
+```
+
+写成工厂函数而不是常量对象，是为了每次请求现取 `Authorization`；Runtime 自身不保存任何令牌。`ledger_assistant` 这个标识在三处必须完全一致：前端 Provider 的 `agentId`、Runtime 的注册键、后端 `Agent(name=...)`。
+
+### 为什么事件流不会被攒住
+
+四个环节都不做整段缓存：后端用 `StreamingResponse` 逐事件 yield 并 flush；Runtime 拿到事件直接写进响应；Vite 代理对流式响应逐块转发；前端用 `ReadableStream` 逐块读，不用 `res.json()`。
+
+所以回复是逐字出现的，不是等运行结束后一次性显示。
+
+### 为什么没有省略 Runtime
+
+CopilotKit 当前版本的官方集成方式是 Runtime + `HttpAgent`。直连需要浏览器跨域访问 8000、还要自己解析 AG-UI 事件、自己处理运行中与失败状态，比多起一个容器更麻烦。所以采用真实 Runtime 容器，Vite 只做同源转发。
+
+### 构建所需文件都在仓库内
+
+镜像构建不依赖仓库外未提交的配置：`Dockerfile`、`compose.yaml`、`pnpm-workspace.yaml` 都已提交。最后这个文件不能少——pnpm 12 的 `allowBuilds` 策略写在其中，`Dockerfile` 也必须 `COPY` 它，否则容器内安装依赖会被构建脚本策略拦下。
+
+### 新建对话与历史保留
+
+抽屉顶部有「新建对话」按钮：点击后中断正在进行的回复、清空当前消息并聚焦输入框；没有消息时按钮不可点。
+
+历史消息只存在浏览器内存（`useAgent` 返回的 `agent.messages`），服务端不保存对话记录：
+
+- **刷新页面**：消息清空，回到空会话；登录状态由 token + `GET /auth/me` 重新校验，不受影响。
+- **重启服务**：前端与 Runtime 都不落盘，重启后同样是空会话。
+- **退出登录**：抽屉随功能页一起卸载，重新登录不会带回上一次的对话。
+- **多人隔离**：`POST /agent` 每次只使用本次请求携带的消息，不按 threadId 读取服务端历史，因此不存在可被他人用 threadId 越权读取的对话记录。
+
+原理说明与交互图维护在后端仓库 `feat/agent-chat` 分支，两个仓库不重复维护两份：
+
+- 学习文档：`docs/day-3-agent-learning.md`
+- 交互图：`docs/diagrams/day-3-agent-interaction.png`
+
 环境变量：
 - `COPILOT_RUNTIME_URL`：Vite 代理目标，默认 `http://localhost:3001`；compose 内为 `http://runtime:3001`
 - `AGENT_BACKEND_URL`：Runtime 访问后端的地址，compose 内默认 `http://host.docker.internal:8000`
@@ -61,8 +121,8 @@ pnpm run dev:runtime
 - 联调前提：后端已按其 README 启动在 8000 并放行 CORS 来源 http://localhost:5173
 
 ## 配套仓库与联调版本
-- 后端仓库：https://github.com/morrow006110-ctrl/ledger-backend
-- 联调分支：本仓库 feat/login-and-custom-feature ／ 后端同名分支
+- 后端仓库：https://github.com/morrow006110-ctrl/intern-day-2-backend
+- 联调分支：本仓库 feat/agent-chat ／ 后端同名分支
 
 ## 验证记录（2026-11-15 实测，浏览器自动化逐项操作，全部通过）
 后端以前端配套仓库的 feat/login-and-custom-feature 分支按其 README 用
