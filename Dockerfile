@@ -14,7 +14,8 @@ RUN pnpm env use --global 22
 WORKDIR /app
 
 # 先只拷贝依赖清单，源码变动时复用依赖层
-COPY --chown=dev:dev package.json pnpm-lock.yaml ./
+# pnpm-workspace.yaml 里放着构建脚本白名单与最小发布间隔例外，安装前必须先就位
+COPY --chown=dev:dev package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 RUN pnpm install --frozen-lockfile
 
 COPY --chown=dev:dev . .

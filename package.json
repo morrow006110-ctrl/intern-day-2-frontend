@@ -5,11 +5,15 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:runtime": "node server/runtime.mjs",
     "build": "tsc -b && vite build",
     "lint": "oxlint",
     "preview": "vite preview"
   },
   "dependencies": {
+    "@ag-ui/client": "1.0.5",
+    "@copilotkit/react-core": "1.89.0",
+    "@copilotkit/runtime": "1.89.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
