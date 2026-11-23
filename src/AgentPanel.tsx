@@ -40,13 +40,27 @@ function messageText(message: unknown): string {
   return ''
 }
 
+/** 不向界面暴露堆栈、类名或服务端细节，只给用户可判断的一句话 */
+const RUN_FAILED_MESSAGE = '助手暂时没能回复，请稍后重试'
+
 function describeRunError(error: unknown): string {
   if (error instanceof ApiError) return error.message
   const message = error instanceof Error ? error.message : ''
   if (/401|未登录|登录已失效|Unauthorized/i.test(message)) {
     return '登录已失效，请重新登录'
   }
-  return '回复中断，请稍后重试'
+  return RUN_FAILED_MESSAGE
+}
+
+/** RUN_ERROR 是事件流里的一条事件，不会让 runAgent 抛错，必须单独监听 */
+function describeAgentError(event: { message?: string; code?: string }): string {
+  const detail = `${event?.message ?? ''} ${event?.code ?? ''}`
+  if (/401|未登录|登录已失效|Unauthorized/i.test(detail)) {
+    return '登录已失效，请重新登录'
+  }
+  // 原始信息只进控制台，便于排查；不含密钥，也不上屏
+  console.warn('[agent] 运行失败：', event?.code ?? '-', event?.message ?? '-')
+  return RUN_FAILED_MESSAGE
 }
 
 function AgentChat() {
@@ -73,6 +87,18 @@ function AgentChat() {
   useEffect(() => {
     inputRef.current?.focus()
   }, [])
+
+  // RUN_ERROR 是事件流里的一条普通事件：runAgent 不会因此抛错，
+  // catch 分支拿不到，不订阅的话界面只留下用户那句提问，看起来像「发了没反应」。
+  useEffect(() => {
+    const { unsubscribe } = agent.subscribe({
+      onRunErrorEvent({ event }) {
+        if (clearingRef.current) return
+        setError(describeAgentError(event))
+      },
+    })
+    return unsubscribe
+  }, [agent])
 
   const run = useCallback(async () => {
     setError(null)
