@@ -214,8 +214,16 @@ docker compose 启动在 http://localhost:8000 。
 | Agent | 抽屉问「今天还有哪些活动没做？」 | 调用日期与活动工具，回答与实际状态一致，并说明不能直接修改 |
 | 刷新持久化 | 完成/推迟后刷新浏览器 | 状态与统计数据保持 |
 
-截图：`5/shots/01-activity-today.png`、`02-activity-postponed.png`、`03-activity-no-slot.png`、
-`04-activity-settings.png`、`05-activity-stats.png`、`06-ledger-kept.png`。
+截图存放在 `docs/screenshots/day-5/`：
+
+| 文件 | 内容 |
+| --- | --- |
+| `01-activity-today.jpg` | 今日安排，含已完成 / 待处理 / 已跳过三种状态 |
+| `02-activity-postponed.jpg` | 推迟成功，标注原计划与现时间 |
+| `03-activity-no-slot.jpg` | 推迟无空档时的红色提示 |
+| `04-activity-settings.jpg` | 时段设置表单 |
+| `05-activity-stats.jpg` | 本周统计，周一到周日七行 |
+| `06-ledger-kept.jpg` | 原记账本页面，功能未受影响 |
 
 
 ## 已知问题与限制
