@@ -171,3 +171,152 @@ export function today(): string {
 export function formatAmount(value: number): string {
   return value.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 }
+
+// ---------------------------------------------------------------------------
+// 久坐活动助手
+// ---------------------------------------------------------------------------
+
+export type ActivityType = 'walk' | 'water' | 'stretch' | 'stand'
+export type ActivityStatus = 'planned' | 'completed' | 'postponed' | 'skipped'
+export type ActivitySource = 'auto' | 'agent'
+
+export interface ActivitySettings {
+  work_start: string
+  work_end: string
+  morning_start: string
+  morning_end: string
+  afternoon_start: string
+  afternoon_end: string
+  quiet_start: string | null
+  quiet_end: string | null
+  daily_target: number
+  remind_enabled: boolean
+  remind_in_work_hours: boolean
+  postpone_default: 'next_slot' | 'ask'
+  updated_at?: string | null
+}
+
+export interface ActivityItem {
+  id: number
+  plan_date: string
+  activity_type: ActivityType
+  title: string
+  description: string
+  scheduled_at: string
+  status: ActivityStatus
+  source: ActivitySource
+  postponed_from: string | null
+  skip_reason: string | null
+}
+
+export interface ActivityList {
+  date: string
+  items: ActivityItem[]
+  total: number
+}
+
+export interface DailyStat {
+  date: string
+  planned: number
+  completed: number
+  postponed: number
+  skipped: number
+}
+
+export interface WeeklyStats {
+  week_start: string
+  week_end: string
+  planned: number
+  completed: number
+  postponed: number
+  skipped: number
+  daily: DailyStat[]
+}
+
+export interface SuggestedActivity {
+  activity_type: ActivityType
+  title: string
+  description: string
+  scheduled_at: string
+}
+
+export interface SuggestResult {
+  date: string
+  items: SuggestedActivity[]
+  note: string
+}
+
+export function fetchActivitySettings(): Promise<ActivitySettings> {
+  return request('/activities/settings')
+}
+
+export function saveActivitySettings(input: ActivitySettings): Promise<ActivitySettings> {
+  return request('/activities/settings', { method: 'PUT', body: JSON.stringify(input) })
+}
+
+export function listActivities(date: string): Promise<ActivityList> {
+  return request(`/activities?date=${encodeURIComponent(date)}`)
+}
+
+export function generateActivities(date: string, overwrite = false): Promise<ActivityList> {
+  const query = new URLSearchParams({ date, overwrite: String(overwrite) })
+  return request(`/activities/generate?${query.toString()}`, { method: 'POST' })
+}
+
+export function completeActivity(id: number): Promise<ActivityItem> {
+  return request(`/activities/${id}/complete`, { method: 'POST' })
+}
+
+export function postponeActivity(id: number): Promise<ActivityItem> {
+  return request(`/activities/${id}/postpone`, { method: 'POST' })
+}
+
+export function skipActivity(id: number, reason: string | null): Promise<ActivityItem> {
+  return request(`/activities/${id}/skip`, {
+    method: 'POST',
+    body: JSON.stringify({ reason }),
+  })
+}
+
+export function fetchWeeklyStats(weekStart?: string): Promise<WeeklyStats> {
+  const query = weekStart ? `?week_start=${encodeURIComponent(weekStart)}` : ''
+  return request(`/activities/stats/weekly${query}`)
+}
+
+export function suggestActivities(date: string, hint: string | null): Promise<SuggestResult> {
+  return request('/activities/suggest', {
+    method: 'POST',
+    body: JSON.stringify({ date, hint }),
+  })
+}
+
+export function confirmSuggestions(
+  date: string,
+  items: SuggestedActivity[],
+): Promise<ActivityList> {
+  return request('/activities/confirm', {
+    method: 'POST',
+    body: JSON.stringify({ date, items }),
+  })
+}
+
+/** 本周周一，格式 YYYY-MM-DD */
+export function weekStartOf(date = new Date()): string {
+  const day = new Date(date)
+  const weekday = (day.getDay() + 6) % 7 // 周一为 0
+  day.setDate(day.getDate() - weekday)
+  return `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(
+    day.getDate(),
+  ).padStart(2, '0')}`
+}
+
+export function formatDateLabel(date: string): string {
+  const [, month, day] = date.split('-')
+  return `${Number(month)} 月 ${Number(day)} 日`
+}
+
+export function weekdayLabel(date: string): string {
+  const names = ['周日', '周一', '周二', '周三', '周四', '周五', '周六']
+  const parsed = new Date(`${date}T00:00:00`)
+  return Number.isNaN(parsed.getTime()) ? date : names[parsed.getDay()]
+}

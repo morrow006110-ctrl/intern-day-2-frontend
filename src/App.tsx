@@ -1,19 +1,35 @@
 import { useCallback, useEffect, useState } from 'react'
+import ActivityPage from './ActivityPage'
 import { clearToken, fetchMe, getToken, setUnauthorizedHandler, type User } from './api'
 import LedgerPage from './LedgerPage'
 import LoginPage from './LoginPage'
 
 type Status = 'checking' | 'anonymous' | 'authenticated'
+type Tab = 'activity' | 'ledger'
+
+const TAB_LABEL: Record<Tab, string> = {
+  activity: '活动助手',
+  ledger: '记账本',
+}
 
 export default function App() {
   const [status, setStatus] = useState<Status>('checking')
   const [user, setUser] = useState<User | null>(null)
+  // 默认进入今天要交付的活动助手，记账本保留为第二个入口
+  const [tab, setTab] = useState<Tab>('activity')
 
   // 任意接口返回 401 时的统一处理：清理本地状态并回登录页
   const handleUnauthorized = useCallback(() => {
     clearToken()
     setUser(null)
     setStatus('anonymous')
+  }, [])
+
+  const handleLogout = useCallback(() => {
+    clearToken()
+    setUser(null)
+    setStatus('anonymous')
+    setTab('activity')
   }, [])
 
   useEffect(() => {
@@ -69,13 +85,26 @@ export default function App() {
   }
 
   return (
-    <LedgerPage
-      user={user}
-      onLogout={() => {
-        clearToken()
-        setUser(null)
-        setStatus('anonymous')
-      }}
-    />
+    <div className="app-shell">
+      <nav className="app-tabs" aria-label="功能切换">
+        {(Object.keys(TAB_LABEL) as Tab[]).map((key) => (
+          <button
+            key={key}
+            type="button"
+            className={`app-tabs__item ${tab === key ? 'is-active' : ''}`}
+            onClick={() => setTab(key)}
+            aria-current={tab === key ? 'page' : undefined}
+          >
+            {TAB_LABEL[key]}
+          </button>
+        ))}
+      </nav>
+
+      {tab === 'activity' ? (
+        <ActivityPage user={user} onLogout={handleLogout} />
+      ) : (
+        <LedgerPage user={user} onLogout={handleLogout} />
+      )}
+    </div>
   )
 }
