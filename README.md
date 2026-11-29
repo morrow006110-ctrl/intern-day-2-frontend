@@ -1,14 +1,19 @@
-# ledger-frontend · 记账本前端
+# ledger-frontend · 记账本前端 + 久坐活动助手
 
 ## 主题与功能范围
-记账本前端：登录页、登录后展示当前用户的记账页（表单 + 列表 + 月度汇总）、退出登录。
+同一个前端应用里两个模块，顶部一级切换：**活动助手**（默认）／**记账本**。
 技术栈：React + TypeScript + Vite，pnpm 管理依赖，浏览器原生 fetch，无路由库（状态切换页面）。
 界面：古风雪景主题 —— 水墨山水背景（public/bg-landscape.jpg，AI 生成素材）+ 宣纸质感半透明卡片 + 朱砂红主色 + 宋体衬线字。
 
-做：登录页（账号、密码、错误提示、提交中防重复）；功能页显示当前用户名、
-新增表单（收支类型/金额/分类/日期/备注）、按月列表（日期倒序）、删除按钮、
-本月收入/支出/结余、退出按钮。
-不做：注册、编辑、图表、预算、分类管理、多账户、导出、分页、第三方登录。
+记账本：登录页、当前用户的记账页（表单 + 列表 + 月度汇总）、退出登录。
+活动助手（第五天新增）：三个子视图 —— 今日安排、时段设置、本周统计。
+
+- 今日安排：按设置生成当天活动，每条提供「完成 / 推迟 / 今天不方便」，可切换日期查看。
+- 时段设置：工作起止、上下午可活动时段、免打扰（可关闭）、每日次数 1–8、提醒开关、推迟默认处理。
+- 本周统计：本周计划/完成/推迟/跳过四个数字 + 周一到周日每日明细与完成比例条。
+- 安排建议：输入一句话说明（如「下午比较忙」），后端算出候选时间，用户点「确认保存」才写库。
+
+不做：注册、编辑账目、图表库、预算、分类管理、真实通知推送、传感器接入、任何医疗建议。
 
 ## 登录流程与登录状态方案
 打开登录页 → POST /auth/login → token 存 localStorage → 进入功能页 →
@@ -25,7 +30,22 @@ GET /auth/me 显示用户名 → 记账操作 → 退出调 POST /auth/logout �
 GET /health、POST /auth/login 免登录；GET /auth/me、POST /auth/logout、
 GET /records?month=、POST /records、DELETE /records/{id}、
 GET /records/summary?month= 均需登录。字段以后端 README「接口约定」表为准。
-登录后的记账页还通过 Runtime 调用 POST /agent（AG-UI 事件流），见下节。
+
+活动助手另外调用（均需登录）：
+GET/PUT `/activities/settings`、GET `/activities?date=`、POST `/activities/generate`、
+POST `/activities/{id}/complete`、`/postpone`、`/skip`、
+GET `/activities/stats/weekly`、POST `/activities/suggest`、POST `/activities/confirm`。
+
+登录后的两个页面都通过 Runtime 调用 POST /agent（AG-UI 事件流），见下节。
+
+## 页面结构与文件对应
+| 文件 | 作用 |
+| --- | --- |
+| `src/App.tsx` | 登录状态判定 + 一级切换（活动助手 / 记账本），默认活动助手 |
+| `src/ActivityPage.tsx` | 活动助手：三个子视图、三个操作、建议确认、各类加载/空/失败状态 |
+| `src/LedgerPage.tsx` | 记账本：原有页面，未改动 |
+| `src/AgentPanel.tsx` | Agent 对话抽屉，两个页面共用，agentId 与后端 Agent 名称一致 |
+| `src/api.ts` | 全部请求封装与错误处理，新增活动相关类型与函数 |
 
 ## Agent 对话（第三天）
 链路：浏览器 → `/api/copilotkit`（Vite 代理）→ CopilotKit Runtime（`server/runtime.mjs`）
@@ -166,8 +186,8 @@ docker compose 启动在 http://localhost:8000 。
 
 | 检查项 | 实际操作 | 结果 |
 | --- | --- | --- |
-| Runtime 已注册 | `GET /api/copilotkit/info` | 200，`agents` 含 `ledger_assistant` |
-| 未登录拦截 | `POST /api/copilotkit/agent/ledger_assistant/run` 不带凭证 | 401 `{"detail":"未登录或登录已失效"}`，未建立事件流 |
+| Runtime 已注册 | `GET /api/copilotkit/info` | 200，`agents` 含 `sedentary_assistant` |
+| 未登录拦截 | `POST /api/copilotkit/agent/sedentary_assistant/run` 不带凭证 | 401 `{"detail":"未登录或登录已失效"}`，未建立事件流 |
 | 正常提问 | 抽屉输入「2026-11 这个月花了多少？」 | 逐字显示：支出 25.50，收入 3000.00，结余 2974.50 |
 | 两轮上下文 | 追问「那这个月有几笔支出？」 | 回答「1 笔，金额 25.50」，沿用上一轮月份，未重复问月份 |
 | 令牌失效 | localStorage 换成无效令牌后发送 | 清空凭证并回到登录页，未发起对话 |
@@ -176,6 +196,26 @@ docker compose 启动在 http://localhost:8000 。
 | 事件流中途出错 | 未构造（需要模型侧异常） | 代码路径：`runAgent` 抛错 → 「回复中断，请稍后重试」+ 重试按钮，尚未实测 |
 
 截图：`_shots/agent-chat-1.png`（首轮）、`_shots/agent-chat-2.png`（两轮）、`_shots/agent-chat-401.png`（令牌失效回登录页）。
+
+
+## 第五天 活动助手实测（2026-11-29，无头 Chrome + 接口自动化）
+
+| 检查项 | 实际操作 | 结果 |
+| --- | --- | --- |
+| 一级切换 | 登录后默认进入活动助手，点「记账本」 | 两页都能打开，记账数据与页面均未变化 |
+| 生成安排 | 设置 09:00–18:00 / 上午 10–12 / 下午 14–17:30 / 免打扰 12–14 / 每天 4 次 | 生成 11:00、14:35、15:45、16:55，全部避开午休 |
+| 完成 | 点第一天 11:00 那条的「完成」 | 状态变「已完成」，卡片计数 1，按钮禁用 |
+| 跳过 | 点 15:45 那条「今天不方便」 | 状态变「已跳过」，备注显示跳过原因 |
+| 推迟成功 | 切到次日后点「推迟」 | 11:00 → 11:20，标注「原计划 11:00，已改到 11:20」 |
+| 推迟无空档 | 当天时段已过时点「推迟」 | 卡片内红色提示「这个日期没有更晚的空档了（可活动时段已过去或已排满）」 |
+| 周统计 | 打开本周统计 | 计划 4、完成 1、推迟 0、跳过 1，周一到周日七行齐全，完成比例条 25% |
+| 空数据 | 未生成时打开今日安排 | 显示「今天还没有安排，先点生成今日安排」 |
+| 加载失败 | 后端停止时刷新页面 | 显示错误条与「重试」按钮，点重试恢复 |
+| Agent | 抽屉问「今天还有哪些活动没做？」 | 调用日期与活动工具，回答与实际状态一致，并说明不能直接修改 |
+| 刷新持久化 | 完成/推迟后刷新浏览器 | 状态与统计数据保持 |
+
+截图：`5/shots/01-activity-today.png`、`02-activity-postponed.png`、`03-activity-no-slot.png`、
+`04-activity-settings.png`、`05-activity-stats.png`、`06-ledger-kept.png`。
 
 
 ## 已知问题与限制
