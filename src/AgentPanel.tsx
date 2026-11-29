@@ -3,7 +3,7 @@
  *
  * 分层：
  * - CopilotKitProvider：连本仓库的 CopilotKit Runtime（/api/copilotkit），
- *   注册标识 ledger_assistant，与后端 Agent 的 name 一致；
+ *   注册标识 sedentary_assistant，与后端 Agent 的 name 一致；
  * - useAgent：拿到 AG-UI Agent 实例，消息由本组件自己渲染，
  *   因此「发送中」「失败」这些状态是显式控制的，不依赖预置组件的默认文案。
  *
@@ -16,7 +16,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent, type Keyboard
 import { CopilotKitProvider, useAgent } from '@copilotkit/react-core/v2'
 import { ApiError, fetchMe, getToken, type User } from './api'
 
-const AGENT_ID = 'ledger_assistant'
+const AGENT_ID = 'sedentary_assistant'
 const RUNTIME_URL = '/api/copilotkit'
 const MAX_QUESTION_LENGTH = 200
 
