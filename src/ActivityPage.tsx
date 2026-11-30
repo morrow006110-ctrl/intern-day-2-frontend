@@ -6,7 +6,7 @@
  * 避免前端自己猜状态导致刷新后不一致。
  */
 
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import {
   ApiError,
   completeActivity,
@@ -33,6 +33,8 @@ type View = 'today' | 'settings' | 'stats'
 
 interface ActivityPageProps {
   view: View
+  /** 助手抽屉里保存了建议后由外层加一，这里静默补一次列表与统计 */
+  reloadSignal?: number
 }
 
 type LoadState = 'loading' | 'ready' | 'error'
@@ -59,7 +61,7 @@ const EMPTY_SETTINGS: ActivitySettings = {
   postpone_default: 'next_slot',
 }
 
-export default function ActivityPage({ view }: ActivityPageProps) {
+export default function ActivityPage({ view, reloadSignal }: ActivityPageProps) {
   const [date, setDate] = useState(today)
 
   const [settings, setSettings] = useState<ActivitySettings | null>(null)
@@ -102,6 +104,33 @@ export default function ActivityPage({ view }: ActivityPageProps) {
   useEffect(() => {
     void load()
   }, [load])
+
+  /**
+   * 抽屉里保存助手建议后只补列表与统计。
+   *
+   * 不走整页 load：那条路会把 loadState 打回 loading，整页骨架闪一下；
+   * 保存成功已经有提示，这里安静地换掉数据即可。
+   */
+  const reloadItems = useCallback(async () => {
+    try {
+      const [list, weekly] = await Promise.all([listActivities(date), fetchWeeklyStats(weekStartOf())])
+      setItems(list.items)
+      setStats(weekly)
+    } catch {
+      // 静默失败：抽屉已经告诉用户保存成功，下次切换视图会重新拉全量
+    }
+  }, [date])
+
+  // 用 ref 转一手，Signal 变化时总能拿到当前日期对应的那份实现
+  const reloadRef = useRef(reloadItems)
+  useEffect(() => {
+    reloadRef.current = reloadItems
+  }, [reloadItems])
+
+  useEffect(() => {
+    if (!reloadSignal) return
+    void reloadRef.current()
+  }, [reloadSignal])
 
   const summary = useMemo(() => {
     const done = items.filter((item) => item.status === 'completed').length

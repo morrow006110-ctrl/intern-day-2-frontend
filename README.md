@@ -17,6 +17,7 @@
 - 本周统计：计划 / 完成 / 推迟 / 跳过四个数字 + 周一到周日并排双柱（左紫柱是跳过数、右绿柱是完成数，柱身胶囊圆角，当天没有的项只留一条细线），标题前有粉点，标题下是一行「本周共 N 项安排，已完成 M 项」汇总。
 
 Agent 的交互入口是侧栏底部的「AI 助手」对话抽屉，页面上不再放独立的「生成安排建议」表单。
+助手给出时间建议时，抽屉里会出现「待确认建议」草稿卡（可勾选、可改时间），点保存才写进今日安排。
 
 不做：找回密码、改密码、编辑账目、图表库、预算、分类管理、真实通知推送、传感器接入、任何医疗建议。
 
@@ -44,10 +45,10 @@ GET /records/summary?month= 均需登录。字段以后端 README「接口约定
 活动助手另外调用（均需登录）：
 GET/PUT `/activities/settings`、GET `/activities?date=`、POST `/activities/generate`、
 POST `/activities/{id}/complete`、`/postpone`、`/skip`、
-GET `/activities/stats/weekly`。
+GET `/activities/stats/weekly`、POST `/activities/confirm`（保存助手给出的建议）。
 
-后端另有 POST `/activities/suggest`（只算建议不落库）与 POST `/activities/confirm`（确认后写库），
-当前前端没有调用它们，接口保留备用。
+`POST /activities/suggest`（只算不落库）前端不直接调：同样的算法由 Agent 的
+`suggest_activity_times` 工具触发，走对话链路，见下节「助手建议如何落库」。
 
 登录后的两个页面都通过 Runtime 调用 POST /agent（AG-UI 事件流），见下节。
 
@@ -57,19 +58,36 @@ GET `/activities/stats/weekly`。
 | `src/App.tsx` | 登录状态判定 + 左侧栏导航（今日安排 / 时段设置 / 本周统计 / 记账本），默认今日安排 |
 | `src/ActivityPage.tsx` | 活动助手：三个子视图、三个操作、各类加载/空/失败状态 |
 | `src/LedgerPage.tsx` | 记账本：原有页面，未改动 |
-| `src/AgentPanel.tsx` | Agent 对话抽屉，两个页面共用，agentId 与后端 Agent 名称一致 |
+| `src/AgentPanel.tsx` | Agent 对话抽屉，两个页面共用；agentId 与后端一致；助手给出的建议在这里渲染成可确认的草稿卡 |
 | `src/api.ts` | 全部请求封装与错误处理，新增活动相关类型与函数 |
 
 ## Agent 对话（第三天）
 链路：浏览器 → `/api/copilotkit`（Vite 代理）→ CopilotKit Runtime（`server/runtime.mjs`）
 → 后端 `POST /agent` → 模型服务。
 
-- 前端注册的 Agent 标识为 `ledger_assistant`，与后端 Agent 的 `name` 一一对应。
+- 前端注册的 Agent 标识为 `sedentary_assistant`，与后端 Agent 的 `name` 一一对应。
 - 令牌不进 Runtime 的初始化配置：每次请求由 Provider 的 `headers` 从 localStorage 读当前令牌，
   Runtime 再原样转发给后端；Runtime 在转发前用 `GET /auth/me` 校验一次，未登录直接返回 401，
   不建立事件流。后端始终是唯一鉴权方，页面上隐藏入口不算保护。
 - 抽屉内可输入问题、逐字显示回复，并有发送中与失败提示；空输入直接忽略，发送中重复提交被拦掉。
 - 失败处理：事件流开始前 401 → 清凭证回登录页；开始后运行出错 → 提示「回复中断」并可重试。
+
+### 助手建议如何落库（Agent 生成 → 用户确认 → 后端校验）
+
+问「帮我排一下今天」这类问题时，后端 Agent 调 `suggest_activity_times`，它只算不写库，
+返回带 `kind:"activity_suggestion"` 的 JSON。前端把这份 JSON 渲染成抽屉里的
+「待确认建议」卡片：
+
+- 每条带复选框（默认全选）和 `type=time` 输入框，时间可以就地改；
+- 点「保存选中的 N 条」才调 `POST /activities/confirm`，成功后提示
+  「已保存 N 条到 YYYY-MM-DD 的今日安排」，同时通知外层让今日安排页补拉一次列表与统计；
+- 后端逐条重新校验免打扰、可活动时段与间隔，不通过返回 422，卡片里直接显示后端原话；
+- 助手正文里那段 JSON 不会显示在气泡中，气泡只留说明文字。
+
+取数据的顺序：先监听 AG-UI `TOOL_CALL_RESULT` 事件（模型原样返回，不经转述），
+失败再回退解析正文里的 ```json 代码块；两条都不通就只显示纯文字，不弹错、不影响对话。
+
+草稿只在回复收尾后出现，避免「先出卡片再刷字」看着像还在算。
 
 启动方式（两个进程）：
 
@@ -104,11 +122,11 @@ pnpm run dev:runtime
 
 ```js
 agents: ({ request }) => ({
-  ledger_assistant: new HttpAgent({ url: `${BACKEND_URL}/agent`, headers }),
+  sedentary_assistant: new HttpAgent({ url: `${BACKEND_URL}/agent`, headers }),
 })
 ```
 
-写成工厂函数而不是常量对象，是为了每次请求现取 `Authorization`；Runtime 自身不保存任何令牌。`ledger_assistant` 这个标识在三处必须完全一致：前端 Provider 的 `agentId`、Runtime 的注册键、后端 `Agent(name=...)`。
+写成工厂函数而不是常量对象，是为了每次请求现取 `Authorization`；Runtime 自身不保存任何令牌。`sedentary_assistant` 这个标识在三处必须完全一致：前端 Provider 的 `agentId`、Runtime 的注册键、后端 `Agent(name=...)`。
 
 ### 为什么事件流不会被攒住
 
@@ -198,6 +216,9 @@ docker compose 启动在 http://localhost:8000 。
 | 注册新账号 | 点“注册一个”，填账号 + 6 位以上密码 + 确认密码提交 | 201 直接进工作台，侧栏显示新账号，今日安排为 0（2026-11-30 实测） |
 | 重复注册 | 用已存在的账号再注册 | 提示“该账号已被注册，请换一个”（409，2026-11-30 实测） |
 | 注册态本地校验 | 两次密码填不同 / 密码只填 5 位 | 分别提示“两次输入的密码不一致”“密码至少 6 位”，不发请求（2026-11-30 实测） |
+| 助手指令出草稿 | 抽屉里问「帮我排一下今天，下午比较忙，安排两次就好」 | 回复收尾后出现「待确认建议」卡：2026-11-30 共 2 条，默认全选，气泡里只有说明文字、没有 JSON（2026-11-30 实测） |
+| 确认保存建议 | 点「保存选中的 2 条」 | 提示「已保存 2 条到 2026-11-30 的今日安排」；库里两条 `source=agent`，时间为 11:00 / 16:05，自动避开已有安排（2026-11-30 实测） |
+| 建议被后端拒绝 | 把第一条时间改成 09:30（可活动时段之外）再保存 | 卡片内红字显示后端原话「09:30 落在免打扰或不可活动时段，请换个时间再保存」，库中未写入（2026-11-30 实测） |
 
 页面截图见 PR「演示截图」。
 

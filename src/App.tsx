@@ -52,6 +52,8 @@ export default function App() {
   const [nav, setNav] = useState<NavKey>('today')
   const [agentOpen, setAgentOpen] = useState(false)
   const [loggingOut, setLoggingOut] = useState(false)
+  // 助手抽屉保存了建议后加一，让活动页补拉一次列表与统计
+  const [activityRev, setActivityRev] = useState(0)
 
   // 任意接口返回 401 时的统一处理：清理本地状态并回登录页
   const handleUnauthorized = useCallback(() => {
@@ -214,12 +216,17 @@ export default function App() {
           {nav === 'ledger' ? (
             <LedgerPage />
           ) : (
-            <ActivityPage view={nav} />
+            <ActivityPage view={nav} reloadSignal={activityRev} />
           )}
         </main>
       </div>
 
-      <AgentPanel open={agentOpen} onClose={() => setAgentOpen(false)} user={user} />
+      <AgentPanel
+        open={agentOpen}
+        onClose={() => setAgentOpen(false)}
+        user={user}
+        onActivitiesSaved={() => setActivityRev((value) => value + 1)}
+      />
     </div>
   )
 }

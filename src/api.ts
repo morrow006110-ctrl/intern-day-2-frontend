@@ -231,6 +231,14 @@ export interface ActivityList {
   total: number
 }
 
+/** 一条待确认的建议：时间只有 HH:MM，日期在外层带上 */
+export interface SuggestionItem {
+  activity_type: ActivityType
+  title: string
+  description: string
+  scheduled_at: string
+}
+
 export interface DailyStat {
   date: string
   planned: number
@@ -278,6 +286,19 @@ export function skipActivity(id: number, reason: string | null): Promise<Activit
   return request(`/activities/${id}/skip`, {
     method: 'POST',
     body: JSON.stringify({ reason }),
+  })
+}
+
+/**
+ * 确认保存助手给出的建议。
+ *
+ * 后端会逐条重新校验免打扰、可用时段和间隔，不通过时返回 422，
+ * 所以这里不做任何「前端认为合法」的假设。
+ */
+export function confirmSuggestions(date: string, items: SuggestionItem[]): Promise<ActivityList> {
+  return request('/activities/confirm', {
+    method: 'POST',
+    body: JSON.stringify({ date, items }),
   })
 }
 

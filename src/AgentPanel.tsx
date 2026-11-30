@@ -14,7 +14,16 @@
 
 import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { CopilotKitProvider, useAgent } from '@copilotkit/react-core/v2'
-import { ApiError, appendMessage, createConversation, fetchMe, getToken, type User } from './api'
+import {
+  ApiError,
+  appendMessage,
+  confirmSuggestions,
+  createConversation,
+  fetchMe,
+  getToken,
+  type SuggestionItem,
+  type User,
+} from './api'
 
 const AGENT_ID = 'sedentary_assistant'
 const RUNTIME_URL = '/api/copilotkit'
@@ -55,6 +64,73 @@ function lastAssistantText(messages: unknown[]): string {
 /** 不向界面暴露堆栈、类名或服务端细节，只给用户可判断的一句话 */
 const RUN_FAILED_MESSAGE = '助手暂时没能回复，请稍后重试'
 
+/** 一份待确认的建议：日期 + 若干条时间点，确认后才写库 */
+interface Suggestion {
+  date: string
+  items: SuggestionItem[]
+  note?: string
+}
+
+const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/
+const JSON_BLOCK = /```(?:json)?\s*([\s\S]*?)```/
+
+function isSuggestionItem(value: unknown): value is SuggestionItem {
+  if (!value || typeof value !== 'object') return false
+  const item = value as Record<string, unknown>
+  const types = ['walk', 'water', 'stretch', 'stand']
+  return (
+    typeof item.activity_type === 'string' &&
+    types.includes(item.activity_type) &&
+    typeof item.title === 'string' &&
+    item.title.length > 0 &&
+    typeof item.description === 'string' &&
+    item.description.length > 0 &&
+    typeof item.scheduled_at === 'string' &&
+    TIME_PATTERN.test(item.scheduled_at)
+  )
+}
+
+/**
+ * 解析工具返回的建议。
+ *
+ * 只认带 kind 标记的 JSON，避免把别的工具返回值误当成建议；
+ * 结构对不上就返回 null，界面退化成纯文字，不弹错。
+ */
+function parseSuggestion(raw: unknown): Suggestion | null {
+  if (typeof raw !== 'string') return null
+  let data: unknown
+  try {
+    data = JSON.parse(raw)
+  } catch {
+    return null
+  }
+  if (!data || typeof data !== 'object') return null
+
+  const payload = data as Record<string, unknown>
+  if (payload.kind !== 'activity_suggestion') return null
+  if (typeof payload.date !== 'string' || !Array.isArray(payload.items)) return null
+
+  const items = payload.items.filter(isSuggestionItem)
+  if (items.length === 0) return null
+
+  return {
+    date: payload.date,
+    items,
+    note: typeof payload.note === 'string' ? payload.note : undefined,
+  }
+}
+
+/** 助手正文里可能带着这段 JSON，展示时剥掉，改由下面的草稿卡承载 */
+function splitSuggestion(text: string): { body: string; suggestion: Suggestion | null } {
+  const match = JSON_BLOCK.exec(text)
+  if (!match) return { body: text, suggestion: null }
+  const suggestion = parseSuggestion(match[1].trim())
+  if (!suggestion) return { body: text, suggestion: null }
+  // 模型常在代码块前用「…如下：」引子，剥掉代码块后这个冒号会悬在句尾
+  const body = text.replace(match[0], '').trim().replace(/[：:]\s*$/, '')
+  return { body, suggestion }
+}
+
 function describeRunError(error: unknown): string {
   if (error instanceof ApiError) return error.message
   const message = error instanceof Error ? error.message : ''
@@ -75,11 +151,18 @@ function describeAgentError(event: { message?: string; code?: string }): string 
   return RUN_FAILED_MESSAGE
 }
 
-function AgentChat() {
+function AgentChat({ onActivitiesSaved }: { onActivitiesSaved?: () => void }) {
   const { agent, isReady } = useAgent()
   const [input, setInput] = useState('')
   const [sending, setSending] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  // 助手给出的待确认草稿：勾选、改时间、点保存后才写库
+  const [suggestion, setSuggestion] = useState<Suggestion | null>(null)
+  const [checked, setChecked] = useState<boolean[]>([])
+  const [times, setTimes] = useState<string[]>([])
+  const [savingSuggestion, setSavingSuggestion] = useState(false)
+  const [suggestionError, setSuggestionError] = useState<string | null>(null)
+  const [savedNotice, setSavedNotice] = useState<string | null>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
   // 主动新建对话时中断当前运行，被中断的那次运行不应把错误写回界面
@@ -97,6 +180,15 @@ function AgentChat() {
   const streaming = sending || agent.isRunning
   const lastText = last ? messageText(last).trim() : ''
   const showPending = streaming && (!last || last.role === 'user' || !lastText)
+
+  /** 收到一份新建议：默认全选，时间先用服务端算好的值 */
+  const applySuggestion = useCallback((next: Suggestion) => {
+    setSuggestion(next)
+    setChecked(next.items.map(() => true))
+    setTimes(next.items.map((item) => item.scheduled_at))
+    setSuggestionError(null)
+    setSavedNotice(null)
+  }, [])
 
   useEffect(() => {
     const node = scrollRef.current
@@ -119,9 +211,15 @@ function AgentChat() {
         const delta = (event as { delta?: string }).delta
         if (delta) replyRef.current += delta
       },
+      // 工具结果优先：这里是模型原样返回的 JSON，比正文里的代码块可靠
+      onToolCallResultEvent({ event }) {
+        if (clearingRef.current) return
+        const parsed = parseSuggestion((event as { content?: unknown }).content)
+        if (parsed) applySuggestion(parsed)
+      },
     })
     return unsubscribe
-  }, [agent])
+  }, [agent, applySuggestion])
 
   /**
    * 把一轮问答写进后端会话。
@@ -145,6 +243,19 @@ function AgentChat() {
     }
   }, [])
 
+  /**
+   * 一轮对话收尾：把回复写回会话，并从正文里兜底找一次建议。
+   *
+   * 正常情况下建议来自工具结果事件；只有适配层没下发该事件时，
+   * 才会退到正文里的 ```json 代码块，两条路都走不通就只显示文字。
+   */
+  const settleAssistant = useCallback(async () => {
+    const text = replyRef.current || lastAssistantText(agent.messages)
+    const inline = splitSuggestion(text).suggestion
+    if (inline) applySuggestion(inline)
+    await remember('assistant', text)
+  }, [agent, applySuggestion, remember])
+
   const run = useCallback(async () => {
     if (inFlightRef.current) return
     inFlightRef.current = true
@@ -155,7 +266,7 @@ function AgentChat() {
       // 事件流开始前先确认凭证有效：401 由 api.ts 统一清凭证并回登录页
       await fetchMe()
       await agent.runAgent({ runId: crypto.randomUUID() })
-      await remember('assistant', replyRef.current || lastAssistantText(agent.messages))
+      await settleAssistant()
     } catch (err) {
       if (!clearingRef.current) setError(describeRunError(err))
     } finally {
@@ -163,7 +274,7 @@ function AgentChat() {
       setSending(false)
       clearingRef.current = false
     }
-  }, [agent, remember])
+  }, [agent, settleAssistant])
 
   const send = useCallback(
     async (question: string) => {
@@ -178,7 +289,7 @@ function AgentChat() {
         // 先把提问记进后端，再跑模型：即使模型失败，历史里也能看到用户问了什么
         await remember('user', question)
         await agent.runAgent({ runId: crypto.randomUUID() })
-        await remember('assistant', replyRef.current || lastAssistantText(agent.messages))
+        await settleAssistant()
       } catch (err) {
         if (!clearingRef.current) setError(describeRunError(err))
       } finally {
@@ -187,10 +298,44 @@ function AgentChat() {
         clearingRef.current = false
       }
     },
-    [agent, remember],
+    [agent, remember, settleAssistant],
   )
 
-  /** 新建对话：中断正在进行的运行并清空本轮消息，历史只存在页面内存里，服务端不保存 */
+  /** 保存草稿：交给后端逐条校验，被拒时把后端原话显示出来（例如落在免打扰） */
+  const saveSuggestion = useCallback(async () => {
+    if (!suggestion || savingSuggestion) return
+
+    const picked = suggestion.items
+      .map((item, index) => ({
+        item,
+        time: times[index] ?? item.scheduled_at,
+        selected: checked[index] ?? false,
+      }))
+      .filter((row) => row.selected)
+      .map(({ item, time }) => ({ ...item, scheduled_at: time }))
+
+    if (picked.length === 0) {
+      setSuggestionError('至少选一条再保存')
+      return
+    }
+
+    setSuggestionError(null)
+    setSavingSuggestion(true)
+    try {
+      await confirmSuggestions(suggestion.date, picked)
+      setSuggestion(null)
+      setChecked([])
+      setTimes([])
+      setSavedNotice(`已保存 ${picked.length} 条到 ${suggestion.date} 的今日安排`)
+      onActivitiesSaved?.()
+    } catch (err) {
+      setSuggestionError(err instanceof ApiError ? err.message : '保存失败，请稍后重试')
+    } finally {
+      setSavingSuggestion(false)
+    }
+  }, [suggestion, savingSuggestion, times, checked, onActivitiesSaved])
+
+  /** 新建对话：中断正在进行的运行并清空本轮消息与草稿 */
   const startNewChat = useCallback(() => {
     if (agent.isRunning || sending) {
       clearingRef.current = true
@@ -203,6 +348,11 @@ function AgentChat() {
     setError(null)
     setSending(false)
     setInput('')
+    setSuggestion(null)
+    setChecked([])
+    setTimes([])
+    setSuggestionError(null)
+    setSavedNotice(null)
     inputRef.current?.focus()
   }, [agent, sending])
 
@@ -261,8 +411,10 @@ function AgentChat() {
         ) : null}
 
         {messages.map((message) => {
-          const text = messageText(message)
           const mine = message.role === 'user'
+          const raw = messageText(message)
+          // 建议的 JSON 改由下面的草稿卡承载，气泡里只留说明文字
+          const text = mine ? raw : splitSuggestion(raw).body
           // 助手消息可能先到空壳再逐步填字，空的时候不占版面
           if (!mine && !text.trim()) return null
           return (
@@ -278,6 +430,71 @@ function AgentChat() {
             <span className="agent-msg__role">助手</span>
             <div className="agent-msg__bubble">{sending ? '正在回复…' : '正在接收…'}</div>
           </div>
+        ) : null}
+
+        {/* 草稿等回复收尾再出现：先出卡片再刷字，会让人以为还在算 */}
+        {suggestion && !streaming ? (
+          <div className="agent-suggest">
+            <div className="agent-suggest__head">
+              <span className="agent-suggest__title">待确认建议</span>
+              <span className="agent-suggest__meta">
+                {suggestion.date} · 共 {suggestion.items.length} 条
+              </span>
+            </div>
+
+            <ul className="agent-suggest__list">
+              {suggestion.items.map((item, index) => (
+                <li className="agent-suggest__item" key={`${item.activity_type}-${index}`}>
+                  <input
+                    className="agent-suggest__check"
+                    type="checkbox"
+                    checked={checked[index] ?? false}
+                    onChange={(event) =>
+                      setChecked((prev) => prev.map((value, at) => (at === index ? event.target.checked : value)))
+                    }
+                    disabled={savingSuggestion}
+                    aria-label={`选择 ${item.title}`}
+                  />
+                  <input
+                    className="agent-suggest__time"
+                    type="time"
+                    value={times[index] ?? item.scheduled_at}
+                    onChange={(event) =>
+                      setTimes((prev) => prev.map((value, at) => (at === index ? event.target.value : value)))
+                    }
+                    disabled={savingSuggestion}
+                    aria-label={`${item.title} 的计划时间`}
+                  />
+                  <span className="agent-suggest__text">
+                    <span className="agent-suggest__name">{item.title}</span>
+                    <span className="agent-suggest__desc">{item.description}</span>
+                  </span>
+                </li>
+              ))}
+            </ul>
+
+            {suggestionError ? (
+              <p className="alert alert--error" role="alert">
+                {suggestionError}
+              </p>
+            ) : null}
+
+            <button
+              className="button button--primary button--block"
+              type="button"
+              onClick={() => void saveSuggestion()}
+              disabled={savingSuggestion || !checked.some(Boolean)}
+            >
+              {savingSuggestion ? '保存中…' : `保存选中的 ${checked.filter(Boolean).length} 条`}
+            </button>
+            <p className="agent-suggest__hint">点保存才写进今日安排，改时间也可以直接改上面的输入框。</p>
+          </div>
+        ) : null}
+
+        {savedNotice ? (
+          <p className="agent-suggest__saved" role="status">
+            {savedNotice}
+          </p>
         ) : null}
       </div>
 
@@ -315,9 +532,11 @@ interface AgentPanelProps {
   open: boolean
   onClose: () => void
   user: User
+  /** 草稿保存成功后通知外层刷新今日安排 */
+  onActivitiesSaved?: () => void
 }
 
-export default function AgentPanel({ open, onClose, user }: AgentPanelProps) {
+export default function AgentPanel({ open, onClose, user, onActivitiesSaved }: AgentPanelProps) {
   const closeRef = useRef<HTMLButtonElement>(null)
   // 首次打开才挂载 Provider：没用到助手时不去请求 Runtime；
   // 关掉抽屉后保持挂载，本轮对话的上下文不会丢
@@ -366,7 +585,7 @@ export default function AgentPanel({ open, onClose, user }: AgentPanelProps) {
             showDevConsole={false}
             enableInspector={false}
           >
-            <AgentChat />
+            <AgentChat onActivitiesSaved={onActivitiesSaved} />
           </CopilotKitProvider>
         </div>
       </aside>
