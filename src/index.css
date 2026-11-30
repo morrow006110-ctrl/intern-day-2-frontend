@@ -991,113 +991,112 @@ select.input {
   color: var(--ink-soft);
 }
 
-/* 周统计柱状图：柱高是当天计划量，柱内分三段——完成、跳过、待完成 */
+/* 每日完成情况：左紫柱=跳过，右绿柱=完成；柱身是胶囊圆角，0 值只留一条细线 */
+.card__title--dot::before {
+  content: '';
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 8px;
+  border-radius: 50%;
+  background: #e2b6b0;
+  vertical-align: 2px;
+}
+
+.chart__summary {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
 .chart {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
-  gap: 10px;
-  padding: 14px 4px 6px;
+  gap: 8px;
+  padding: 24px 4px 2px;
 }
 
 .chart__col {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 5px;
+  gap: 9px;
 }
 
 .chart__value {
-  font-size: 14px;
+  font-size: 16px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   color: var(--ink);
 }
 
-.chart__track {
-  position: relative;
-  display: block;
+/* 两根柱子共用一条底部基线，靠对齐而不是画轴线 */
+.chart__bars {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 8px;
   width: 100%;
-  height: 140px;
-  /* 只留一条基线，没数据的日子就是干净的空位，不会看成六个空白卡片 */
-  box-shadow: inset 0 -1px 0 rgba(143, 136, 124, 0.22);
+  height: 152px;
 }
 
-.chart__stack {
-  position: absolute;
-  bottom: 0;
-  left: 50%;
-  transform: translateX(-50%);
-  display: flex;
-  flex-direction: column-reverse;
-  width: 62%;
-  overflow: hidden;
-  border-radius: 8px 8px 2px 2px;
-  box-shadow: 0 2px 8px rgba(120, 116, 108, 0.16);
+.chart__bar {
+  display: block;
+  width: 28px;
+  /* 宽度的一半即胶囊，上下都是圆的 */
+  border-radius: 14px;
   transition: height 0.42s cubic-bezier(0.2, 0.8, 0.25, 1);
 }
 
-.chart__seg {
-  display: block;
-  width: 100%;
-  min-height: 0;
-  transition: flex-grow 0.42s cubic-bezier(0.2, 0.8, 0.25, 1);
+/* 跳过（今天不方便）：藕紫，和汇总卡片的色系呼应 */
+.chart__bar--skip {
+  background: linear-gradient(180deg, #8371a1, #cdb8d8);
 }
 
-/* 已完成：莫兰迪绿，和上方汇总卡片的完成色一致 */
-.chart__seg--done {
-  background: linear-gradient(180deg, #b9c7a8, #8ca079);
+/* 完成：鼠尾草绿 */
+.chart__bar--done {
+  background: linear-gradient(180deg, #9ab884, #cddcc0);
 }
 
-/* 跳过（今天不方便）：暖陶土色，一眼看出是“没做但也不算欠” */
-.chart__seg--skipped {
-  background: linear-gradient(180deg, #dfb8ad, #c4907f);
-}
-
-/* 待完成：浅雾蓝，占住计划的剩余部分 */
-.chart__seg--rest {
-  background: rgba(147, 167, 187, 0.32);
+/* 当天没有这一项：只留一条浅线，不画成空柱 */
+.chart__bar--zero {
+  height: 3px;
+  background: rgba(143, 136, 124, 0.18);
 }
 
 .chart__label {
-  font-size: 12px;
-  color: var(--ink-soft);
-}
-
-.chart__date {
-  font-size: 10.5px;
-  color: var(--faint);
-  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
 }
 
 .chart__legend {
   display: flex;
   justify-content: center;
   gap: 18px;
-  margin: 6px 0 2px;
+  margin: 14px 0 2px;
   font-size: 11.5px;
   color: var(--muted);
 }
 
 .chart__dot {
   display: inline-block;
-  width: 9px;
-  height: 9px;
+  width: 8px;
+  height: 8px;
   margin-right: 5px;
-  border-radius: 3px;
-  vertical-align: -1px;
+  border-radius: 50%;
+  vertical-align: 0;
 }
 
 .chart__dot--done {
-  background: #93a881;
+  background: #a3bb90;
 }
 
-.chart__dot--skipped {
-  background: #c4907f;
+.chart__dot--skip {
+  background: #8371a1;
 }
 
-.chart__dot--rest {
-  background: rgba(147, 167, 187, 0.55);
-}
 
 /* ---------------------------------------------------------------------------
    Agent 抽屉
@@ -1415,18 +1414,20 @@ select.input {
     justify-content: flex-start;
   }
 
-  /* 七根柱子在窄屏挤一挤，日期小字省略，保留星期 */
+  /* 七组双柱在窄屏挤一挤：柱身收窄，高度降低 */
   .chart {
+    gap: 3px;
+    padding: 16px 0 2px;
+  }
+
+  .chart__bars {
     gap: 4px;
-    padding: 10px 0 4px;
+    height: 108px;
   }
 
-  .chart__track {
-    height: 104px;
-  }
-
-  .chart__date {
-    display: none;
+  .chart__bar {
+    width: 13px;
+    border-radius: 7px;
   }
 
   .chart__value {

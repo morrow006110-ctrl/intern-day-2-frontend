@@ -127,9 +127,9 @@ export default function ActivityPage({ view }: ActivityPageProps) {
     })
   }, [stats])
 
-  // 柱状图统一按本周计划最多的一天缩放，否则每天各自满格就看不出差别
-  const chartMax = useMemo(
-    () => Math.max(1, ...weekDays.map((day) => day.planned)),
+  // 双柱按本周单项最大数量缩放：最高的一根贴顶，其余按比例，0 值只留一条细线
+  const barMax = useMemo(
+    () => Math.max(1, ...weekDays.map((day) => Math.max(day.completed, day.skipped))),
     [weekDays],
   )
 
@@ -589,7 +589,7 @@ export default function ActivityPage({ view }: ActivityPageProps) {
 
           <section className="card">
             <div className="card__header">
-              <h2 className="card__title">每日完成情况</h2>
+              <h2 className="card__title card__title--dot">每日完成情况</h2>
               <span className="hint">
                 {stats ? `${stats.week_start} 至 ${stats.week_end}` : '本周'}
               </span>
@@ -599,46 +599,36 @@ export default function ActivityPage({ view }: ActivityPageProps) {
               <p className="empty">本周还没有活动记录，生成安排并完成几次之后这里就会有数字。</p>
             ) : (
               <>
+                <p className="chart__summary">
+                  本周共 {stats.planned} 项安排，已完成 {stats.completed} 项
+                </p>
+
                 <div
                   className="chart"
                   role="img"
-                  aria-label="本周每天的计划数量柱状图，柱内按完成、跳过、待完成分色"
+                  aria-label="本周每天的并排双柱：左柱为跳过数，右柱为完成数"
                 >
                   {weekDays.map((day) => {
-                    const plannedHeight = Math.round((day.planned / chartMax) * 100)
                     const done = day.completed
                     const skipped = day.skipped
-                    const rest = Math.max(0, day.planned - done - skipped)
-                    const detail = `计划 ${day.planned} · 完成 ${done} · 推迟 ${day.postponed} · 跳过 ${skipped}`
+                    // 最高的一根只到 88%，给上方数字留出空隙；最小值兜到 9%，免得 1 和 4 看起来一样
+                    const heightOf = (n: number) =>
+                      n > 0 ? Math.max(9, Math.round((n / barMax) * 88)) : 0
+                    const detail = `${weekdayLabel(day.date)} ${formatDateLabel(day.date)}：计划 ${day.planned} · 完成 ${done} · 推迟 ${day.postponed} · 跳过 ${skipped}`
                     return (
-                      <div className="chart__col" key={day.date}>
+                      <div className="chart__col" key={day.date} title={detail}>
                         <span className="chart__value">{done}</span>
-                        <span className="chart__track" title={detail}>
-                          {day.planned > 0 ? (
-                            <i className="chart__stack" style={{ height: `${plannedHeight}%` }}>
-                              {done > 0 ? (
-                                <i
-                                  className="chart__seg chart__seg--done"
-                                  style={{ flexGrow: done }}
-                                />
-                              ) : null}
-                              {skipped > 0 ? (
-                                <i
-                                  className="chart__seg chart__seg--skipped"
-                                  style={{ flexGrow: skipped }}
-                                />
-                              ) : null}
-                              {rest > 0 ? (
-                                <i
-                                  className="chart__seg chart__seg--rest"
-                                  style={{ flexGrow: rest }}
-                                />
-                              ) : null}
-                            </i>
-                          ) : null}
+                        <span className="chart__bars">
+                          <i
+                            className={`chart__bar chart__bar--skip${skipped > 0 ? '' : ' chart__bar--zero'}`}
+                            style={skipped > 0 ? { height: `${heightOf(skipped)}%` } : undefined}
+                          />
+                          <i
+                            className={`chart__bar chart__bar--done${done > 0 ? '' : ' chart__bar--zero'}`}
+                            style={done > 0 ? { height: `${heightOf(done)}%` } : undefined}
+                          />
                         </span>
                         <span className="chart__label">{weekdayLabel(day.date)}</span>
-                        <span className="chart__date">{day.date.slice(5).replace('-', '/')}</span>
                       </div>
                     )
                   })}
@@ -646,16 +636,12 @@ export default function ActivityPage({ view }: ActivityPageProps) {
 
                 <p className="chart__legend">
                   <span>
-                    <i className="chart__dot chart__dot--done" />
-                    完成
-                  </span>
-                  <span>
-                    <i className="chart__dot chart__dot--skipped" />
+                    <i className="chart__dot chart__dot--skip" />
                     跳过
                   </span>
                   <span>
-                    <i className="chart__dot chart__dot--rest" />
-                    待完成
+                    <i className="chart__dot chart__dot--done" />
+                    完成
                   </span>
                 </p>
               </>
