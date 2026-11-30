@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import AgentPanel from './AgentPanel'
 import {
   ApiError,
   createRecord,
@@ -8,18 +7,12 @@ import {
   fetchSummary,
   formatAmount,
   listRecords,
-  logout,
   today,
   type Kind,
   type RecordItem,
   type Summary,
-  type User,
 } from './api'
-
-interface LedgerPageProps {
-  user: User
-  onLogout: () => void
-}
+import { IconDone, IconPlan, IconWallet } from './icons'
 
 type LoadState = 'loading' | 'ready' | 'error'
 
@@ -28,7 +21,7 @@ const KIND_LABEL: Record<Kind, string> = {
   expense: '支出',
 }
 
-export default function LedgerPage({ user, onLogout }: LedgerPageProps) {
+export default function LedgerPage() {
   const [month, setMonth] = useState(currentMonth())
   const [records, setRecords] = useState<RecordItem[]>([])
   const [summary, setSummary] = useState<Summary | null>(null)
@@ -44,9 +37,6 @@ export default function LedgerPage({ user, onLogout }: LedgerPageProps) {
   const [submitting, setSubmitting] = useState(false)
 
   const [deletingId, setDeletingId] = useState<number | null>(null)
-  const [loggingOut, setLoggingOut] = useState(false)
-  // Agent 入口：只在登录后的本页面渲染，退出登录时随组件卸载一同消失
-  const [agentOpen, setAgentOpen] = useState(false)
 
   const load = useCallback(async () => {
     setLoadState('loading')
@@ -140,60 +130,39 @@ export default function LedgerPage({ user, onLogout }: LedgerPageProps) {
     }
   }
 
-  async function handleLogout() {
-    if (loggingOut) return
-    setLoggingOut(true)
-    try {
-      await logout()
-    } catch {
-      // 凭证已失效也视为退出成功，交给上层清理本地状态
-    } finally {
-      setLoggingOut(false)
-      onLogout()
-    }
-  }
-
   return (
     <div className="page">
-      <header className="topbar">
-        <div>
-          <h1 className="topbar__title">记账本</h1>
-          <p className="hint">当前用户：{user.display_name}（{user.username}）</p>
-        </div>
-        <div className="topbar__actions">
-          <button
-            className="button button--agent"
-            type="button"
-            onClick={() => setAgentOpen(true)}
-            aria-haspopup="dialog"
-            aria-expanded={agentOpen}
-          >
-            AI 助手
-          </button>
-          <button className="button" type="button" onClick={handleLogout} disabled={loggingOut}>
-            {loggingOut ? '退出中…' : '退出登录'}
-          </button>
-        </div>
-      </header>
-
-      <AgentPanel open={agentOpen} onClose={() => setAgentOpen(false)} user={user} />
-
       <section className="stats" aria-label="本月汇总">
         <div className="stat">
-          <span className="stat__label">本月收入</span>
-          <span className="stat__value stat__value--income">
-            ¥{formatAmount(summary?.income ?? 0)}
+          <span className="stat__icon stat__icon--sage">
+            <IconWallet size={17} />
+          </span>
+          <span className="stat__body">
+            <span className="stat__value stat__value--income">
+              ¥{formatAmount(summary?.income ?? 0)}
+            </span>
+            <span className="stat__label">本月收入</span>
           </span>
         </div>
         <div className="stat">
-          <span className="stat__label">本月支出</span>
-          <span className="stat__value stat__value--expense">
-            ¥{formatAmount(summary?.expense ?? 0)}
+          <span className="stat__icon stat__icon--rose">
+            <IconPlan size={17} />
+          </span>
+          <span className="stat__body">
+            <span className="stat__value stat__value--expense">
+              ¥{formatAmount(summary?.expense ?? 0)}
+            </span>
+            <span className="stat__label">本月支出</span>
           </span>
         </div>
         <div className="stat">
-          <span className="stat__label">本月结余</span>
-          <span className="stat__value">¥{formatAmount(summary?.balance ?? 0)}</span>
+          <span className="stat__icon stat__icon--blue">
+            <IconDone size={17} />
+          </span>
+          <span className="stat__body">
+            <span className="stat__value">¥{formatAmount(summary?.balance ?? 0)}</span>
+            <span className="stat__label">本月结余</span>
+          </span>
         </div>
       </section>
 
@@ -344,11 +313,6 @@ export default function LedgerPage({ user, onLogout }: LedgerPageProps) {
           </ul>
         ) : null}
       </section>
-
-      <footer className="footer">
-        <span>共 {records.length} 条记录</span>
-        <span>后端接口：{import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8000'}</span>
-      </footer>
     </div>
   )
 }
