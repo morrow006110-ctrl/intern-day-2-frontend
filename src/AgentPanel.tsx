@@ -126,8 +126,13 @@ function splitSuggestion(text: string): { body: string; suggestion: Suggestion |
   if (!match) return { body: text, suggestion: null }
   const suggestion = parseSuggestion(match[1].trim())
   if (!suggestion) return { body: text, suggestion: null }
-  // 模型常在代码块前用「…如下：」引子，剥掉代码块后这个冒号会悬在句尾
-  const body = text.replace(match[0], '').trim().replace(/[：:]\s*$/, '')
+  // 剥掉代码块会在原位留下一串空行，气泡用的是 pre-wrap，不压掉就裂开一大块空白
+  // 模型常在代码块前用「…如下：」引子，剥掉后这个冒号会悬在句尾，一并去掉
+  const body = text
+    .replace(match[0], '')
+    .replace(/\n{2,}/g, '\n')
+    .trim()
+    .replace(/[：:]\s*$/, '')
   return { body, suggestion }
 }
 
