@@ -40,7 +40,7 @@ export default function LoginPage({ onSuccess }: LoginPageProps) {
       <form className="card login-card" onSubmit={handleSubmit} noValidate>
         <Logo size={84} className="login-logo" />
         <h1 className="login-title">温隅工作台</h1>
-        <p className="hint">按你设定的时段安排起身活动，每天该做几次一目了然</p>
+        <p className="hint">栖于温隅，静赏日常</p>
 
         <label className="field">
           <span className="field__label">账号</span>
