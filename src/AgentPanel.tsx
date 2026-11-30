@@ -14,7 +14,7 @@
 
 import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { CopilotKitProvider, useAgent } from '@copilotkit/react-core/v2'
-import { ApiError, fetchMe, getToken, type User } from './api'
+import { ApiError, appendMessage, createConversation, fetchMe, getToken, type User } from './api'
 
 const AGENT_ID = 'sedentary_assistant'
 const RUNTIME_URL = '/api/copilotkit'
@@ -36,6 +36,18 @@ function messageText(message: unknown): string {
         part && typeof part === 'object' && 'text' in part ? String((part as { text?: unknown }).text ?? '') : '',
       )
       .join('')
+  }
+  return ''
+}
+
+/** 取最后一条助手消息的文本，作为写回后端的回复内容 */
+function lastAssistantText(messages: unknown[]): string {
+  for (let index = messages.length - 1; index >= 0; index -= 1) {
+    const message = messages[index] as { role?: string } | null
+    if (message?.role === 'assistant') {
+      const text = messageText(message).trim()
+      if (text) return text
+    }
   }
   return ''
 }
@@ -75,6 +87,10 @@ function AgentChat() {
   // 同步提交锁：sending 是 state，同一 tick 内连点两次或「回车 + 点发送」
   // 都会读到旧的 false，第二次会与正在进行的 run 撞车，回复成功了也照样弹红字。
   const inFlightRef = useRef(false)
+  // 会话 id：首轮提问时向后端建一条会话，之后每轮问答写回同一条
+  const conversationIdRef = useRef<number | null>(null)
+  // 流式回复正文，跑完整体写回后端；不依赖 agent.messages 的刷新时机
+  const replyRef = useRef('')
 
   const messages = agent.messages.filter((item) => item.role === 'user' || item.role === 'assistant')
   const last = messages[messages.length - 1]
@@ -99,19 +115,47 @@ function AgentChat() {
         if (clearingRef.current) return
         setError(describeAgentError(event))
       },
+      onTextMessageContentEvent({ event }) {
+        const delta = (event as { delta?: string }).delta
+        if (delta) replyRef.current += delta
+      },
     })
     return unsubscribe
   }, [agent])
 
+  /**
+   * 把一轮问答写进后端会话。
+   *
+   * 记不上不影响对话本身：网络抖动、服务端 500 都只留在控制台，
+   * 界面上照常显示回复，不会因为「存历史失败」打断用户。
+   */
+  const remember = useCallback(async (role: 'user' | 'assistant', content: string) => {
+    const text = content.trim()
+    if (!text) return
+    try {
+      if (conversationIdRef.current === null) {
+        // 会话以首条提问开张；没有提问就先不建，避免留下空会话
+        if (role !== 'user') return
+        const conversation = await createConversation()
+        conversationIdRef.current = conversation.id
+      }
+      await appendMessage(conversationIdRef.current, role, text.slice(0, 2000))
+    } catch (err) {
+      console.warn('[agent] 会话记录未写入后端：', err)
+    }
+  }, [])
+
   const run = useCallback(async () => {
     if (inFlightRef.current) return
     inFlightRef.current = true
+    replyRef.current = ''
     setError(null)
     setSending(true)
     try {
       // 事件流开始前先确认凭证有效：401 由 api.ts 统一清凭证并回登录页
       await fetchMe()
       await agent.runAgent({ runId: crypto.randomUUID() })
+      await remember('assistant', replyRef.current || lastAssistantText(agent.messages))
     } catch (err) {
       if (!clearingRef.current) setError(describeRunError(err))
     } finally {
@@ -119,18 +163,22 @@ function AgentChat() {
       setSending(false)
       clearingRef.current = false
     }
-  }, [agent])
+  }, [agent, remember])
 
   const send = useCallback(
     async (question: string) => {
       if (inFlightRef.current) return
       inFlightRef.current = true
+      replyRef.current = ''
       setError(null)
       setSending(true)
       try {
         await fetchMe()
         agent.addMessage({ id: crypto.randomUUID(), role: 'user', content: question })
+        // 先把提问记进后端，再跑模型：即使模型失败，历史里也能看到用户问了什么
+        await remember('user', question)
         await agent.runAgent({ runId: crypto.randomUUID() })
+        await remember('assistant', replyRef.current || lastAssistantText(agent.messages))
       } catch (err) {
         if (!clearingRef.current) setError(describeRunError(err))
       } finally {
@@ -139,7 +187,7 @@ function AgentChat() {
         clearingRef.current = false
       }
     },
-    [agent],
+    [agent, remember],
   )
 
   /** 新建对话：中断正在进行的运行并清空本轮消息，历史只存在页面内存里，服务端不保存 */
@@ -149,6 +197,9 @@ function AgentChat() {
       agent.abortRun()
     }
     agent.setMessages([])
+    // 换成新会话：下一轮提问会重新建一条，旧会话在服务端留着
+    conversationIdRef.current = null
+    replyRef.current = ''
     setError(null)
     setSending(false)
     setInput('')

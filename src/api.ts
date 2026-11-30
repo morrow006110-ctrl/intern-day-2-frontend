@@ -290,3 +290,57 @@ export function weekdayLabel(date: string): string {
   const parsed = new Date(`${date}T00:00:00`)
   return Number.isNaN(parsed.getTime()) ? date : names[parsed.getDay()]
 }
+
+// ---------------------------------------------------------------------------
+// 助手对话记录（后端持久化）
+// ---------------------------------------------------------------------------
+
+export interface ConversationSummary {
+  id: number
+  title: string
+  message_count: number
+  last_message: string | null
+  created_at: string
+  updated_at: string
+}
+
+export interface ChatMessage {
+  id: number
+  role: 'user' | 'assistant'
+  content: string
+  created_at: string
+}
+
+export interface ConversationDetail extends ConversationSummary {
+  messages: ChatMessage[]
+}
+
+export function createConversation(title?: string): Promise<ConversationSummary> {
+  return request('/conversations', {
+    method: 'POST',
+    body: JSON.stringify({ title: title ?? null }),
+  })
+}
+
+export function listConversations(limit = 30): Promise<{ items: ConversationSummary[]; total: number }> {
+  return request(`/conversations?limit=${limit}`)
+}
+
+export function fetchConversation(id: number): Promise<ConversationDetail> {
+  return request(`/conversations/${id}`)
+}
+
+export function appendMessage(
+  conversationId: number,
+  role: 'user' | 'assistant',
+  content: string,
+): Promise<ChatMessage> {
+  return request(`/conversations/${conversationId}/messages`, {
+    method: 'POST',
+    body: JSON.stringify({ role, content }),
+  })
+}
+
+export function deleteConversation(id: number): Promise<void> {
+  return request(`/conversations/${id}`, { method: 'DELETE' })
+}
