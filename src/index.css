@@ -971,44 +971,6 @@ select.input {
   background: rgba(143, 136, 124, 0.14);
 }
 
-/* 建议区 */
-.suggest-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-
-.suggest-row .input {
-  flex: 1 1 260px;
-}
-
-.suggest-box {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding: 14px 16px;
-  background: rgba(255, 255, 255, 0.52);
-  border: 1px dashed rgba(122, 110, 96, 0.22);
-  border-radius: var(--radius);
-}
-
-.suggest-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.suggest-list li {
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-
 /* 复选项 */
 .field--checkbox {
   flex-direction: row;

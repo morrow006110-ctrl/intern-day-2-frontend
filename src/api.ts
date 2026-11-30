@@ -233,19 +233,6 @@ export interface WeeklyStats {
   daily: DailyStat[]
 }
 
-export interface SuggestedActivity {
-  activity_type: ActivityType
-  title: string
-  description: string
-  scheduled_at: string
-}
-
-export interface SuggestResult {
-  date: string
-  items: SuggestedActivity[]
-  note: string
-}
-
 export function fetchActivitySettings(): Promise<ActivitySettings> {
   return request('/activities/settings')
 }
@@ -281,23 +268,6 @@ export function skipActivity(id: number, reason: string | null): Promise<Activit
 export function fetchWeeklyStats(weekStart?: string): Promise<WeeklyStats> {
   const query = weekStart ? `?week_start=${encodeURIComponent(weekStart)}` : ''
   return request(`/activities/stats/weekly${query}`)
-}
-
-export function suggestActivities(date: string, hint: string | null): Promise<SuggestResult> {
-  return request('/activities/suggest', {
-    method: 'POST',
-    body: JSON.stringify({ date, hint }),
-  })
-}
-
-export function confirmSuggestions(
-  date: string,
-  items: SuggestedActivity[],
-): Promise<ActivityList> {
-  return request('/activities/confirm', {
-    method: 'POST',
-    body: JSON.stringify({ date, items }),
-  })
 }
 
 /** 本周周一，格式 YYYY-MM-DD */

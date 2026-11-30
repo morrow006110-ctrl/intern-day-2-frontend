@@ -10,7 +10,6 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react
 import {
   ApiError,
   completeActivity,
-  confirmSuggestions,
   fetchActivitySettings,
   fetchWeeklyStats,
   formatDateLabel,
@@ -19,14 +18,12 @@ import {
   postponeActivity,
   saveActivitySettings,
   skipActivity,
-  suggestActivities,
   today,
   weekStartOf,
   weekdayLabel,
   type ActivityItem,
   type ActivitySettings,
   type ActivityStatus,
-  type SuggestResult,
   type WeeklyStats,
 } from './api'
 import { IconClock, IconDone, IconPlan, IconSkip } from './icons'
@@ -81,10 +78,6 @@ export default function ActivityPage({ view }: ActivityPageProps) {
   const [savingSettings, setSavingSettings] = useState(false)
   const [settingsError, setSettingsError] = useState<string | null>(null)
   const [settingsSaved, setSettingsSaved] = useState<string | null>(null)
-
-  const [suggesting, setSuggesting] = useState(false)
-  const [suggest, setSuggest] = useState<SuggestResult | null>(null)
-  const [hint, setHint] = useState('')
 
   const load = useCallback(async () => {
     setLoadState('loading')
@@ -212,34 +205,6 @@ export default function ActivityPage({ view }: ActivityPageProps) {
       setSettingsError(err instanceof ApiError ? err.message : '保存失败，请稍后重试')
     } finally {
       setSavingSettings(false)
-    }
-  }
-
-  async function handleSuggest() {
-    if (suggesting) return
-    setSuggesting(true)
-    setActionError(null)
-    try {
-      const result = await suggestActivities(date, hint.trim() || null)
-      setSuggest(result)
-    } catch (err) {
-      setActionError(err instanceof ApiError ? err.message : '生成建议失败，请稍后重试')
-    } finally {
-      setSuggesting(false)
-    }
-  }
-
-  async function handleConfirmSuggest() {
-    if (!suggest) return
-    setActionError(null)
-    try {
-      await confirmSuggestions(date, suggest.items)
-      setSuggest(null)
-      setHint('')
-      await refresh()
-      setActionMessage('建议已保存到今天的安排。')
-    } catch (err) {
-      setActionError(err instanceof ApiError ? err.message : '保存建议失败，请稍后重试')
     }
   }
 
@@ -394,54 +359,6 @@ export default function ActivityPage({ view }: ActivityPageProps) {
                 })}
               </ul>
             )}
-          </section>
-
-          <section className="card">
-            <div className="card__header">
-              <h2 className="card__title">生成安排建议</h2>
-              <span className="hint">建议只展示，确认后才保存</span>
-            </div>
-            <div className="suggest-row">
-              <input
-                className="input"
-                type="text"
-                maxLength={100}
-                placeholder="补充说明，例如：下午比较忙 / 今天只想安排两次"
-                value={hint}
-                onChange={(event) => setHint(event.target.value)}
-              />
-              <button
-                className="button"
-                type="button"
-                onClick={() => void handleSuggest()}
-                disabled={suggesting}
-              >
-                {suggesting ? '计算中…' : '给出建议'}
-              </button>
-            </div>
-
-            {suggest ? (
-              <div className="suggest-box">
-                <p className="hint">{suggest.note}</p>
-                <ul className="suggest-list">
-                  {suggest.items.map((item) => (
-                    <li key={`${item.scheduled_at}-${item.activity_type}`}>
-                      <span className="activity__time">{item.scheduled_at}</span>
-                      <span className="activity__title">{item.title}</span>
-                      <span className="activity__meta">{item.description}</span>
-                    </li>
-                  ))}
-                </ul>
-                <div className="inline-actions">
-                  <button className="button button--primary" type="button" onClick={() => void handleConfirmSuggest()}>
-                    确认保存
-                  </button>
-                  <button className="button" type="button" onClick={() => setSuggest(null)}>
-                    取消
-                  </button>
-                </div>
-              </div>
-            ) : null}
           </section>
         </>
       ) : null}

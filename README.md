@@ -15,7 +15,8 @@
 - 今日安排：按设置生成当天活动，每条提供「完成 / 推迟 / 今天不方便」，可切换日期查看。
 - 时段设置：工作起止、上下午可活动时段、免打扰（可关闭）、每日次数 1–8、提醒开关、推迟默认处理。
 - 本周统计：本周计划/完成/推迟/跳过四个数字 + 周一到周日的分段柱状图（柱高为当天计划量，柱内按完成、跳过、待完成三段上色，底部配图例）。
-- 安排建议：输入一句话说明（如「下午比较忙」），后端算出候选时间，用户点「确认保存」才写库。
+
+Agent 的交互入口是侧栏底部的「AI 助手」对话抽屉，页面上不再放独立的「生成安排建议」表单。
 
 不做：注册、编辑账目、图表库、预算、分类管理、真实通知推送、传感器接入、任何医疗建议。
 
@@ -38,15 +39,18 @@ GET /records/summary?month= 均需登录。字段以后端 README「接口约定
 活动助手另外调用（均需登录）：
 GET/PUT `/activities/settings`、GET `/activities?date=`、POST `/activities/generate`、
 POST `/activities/{id}/complete`、`/postpone`、`/skip`、
-GET `/activities/stats/weekly`、POST `/activities/suggest`、POST `/activities/confirm`。
+GET `/activities/stats/weekly`。
+
+后端另有 POST `/activities/suggest`（只算建议不落库）与 POST `/activities/confirm`（确认后写库），
+当前前端没有调用它们，接口保留备用。
 
 登录后的两个页面都通过 Runtime 调用 POST /agent（AG-UI 事件流），见下节。
 
 ## 页面结构与文件对应
 | 文件 | 作用 |
 | --- | --- |
-| `src/App.tsx` | 登录状态判定 + 一级切换（活动助手 / 记账本），默认活动助手 |
-| `src/ActivityPage.tsx` | 活动助手：三个子视图、三个操作、建议确认、各类加载/空/失败状态 |
+| `src/App.tsx` | 登录状态判定 + 左侧栏导航（今日安排 / 时段设置 / 本周统计 / 记账本），默认今日安排 |
+| `src/ActivityPage.tsx` | 活动助手：三个子视图、三个操作、各类加载/空/失败状态 |
 | `src/LedgerPage.tsx` | 记账本：原有页面，未改动 |
 | `src/AgentPanel.tsx` | Agent 对话抽屉，两个页面共用，agentId 与后端 Agent 名称一致 |
 | `src/api.ts` | 全部请求封装与错误处理，新增活动相关类型与函数 |
