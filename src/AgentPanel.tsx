@@ -194,6 +194,7 @@ function AgentChat() {
           <div className="agent-chat__empty">
             <p>可以问我今天的安排或本周完成情况，例如：</p>
             <p className="agent-chat__example">「今天还有哪些活动没做？」</p>
+            <p className="agent-chat__example">「本周完成了几次？」</p>
             <p className="agent-chat__example">「下午比较忙，帮我看看能不能少排一次」</p>
           </div>
         ) : null}
