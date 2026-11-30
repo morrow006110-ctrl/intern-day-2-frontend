@@ -72,6 +72,9 @@ function AgentChat() {
   const inputRef = useRef<HTMLTextAreaElement>(null)
   // 主动新建对话时中断当前运行，被中断的那次运行不应把错误写回界面
   const clearingRef = useRef(false)
+  // 同步提交锁：sending 是 state，同一 tick 内连点两次或「回车 + 点发送」
+  // 都会读到旧的 false，第二次会与正在进行的 run 撞车，回复成功了也照样弹红字。
+  const inFlightRef = useRef(false)
 
   const messages = agent.messages.filter((item) => item.role === 'user' || item.role === 'assistant')
   const last = messages[messages.length - 1]
@@ -101,6 +104,8 @@ function AgentChat() {
   }, [agent])
 
   const run = useCallback(async () => {
+    if (inFlightRef.current) return
+    inFlightRef.current = true
     setError(null)
     setSending(true)
     try {
@@ -110,6 +115,7 @@ function AgentChat() {
     } catch (err) {
       if (!clearingRef.current) setError(describeRunError(err))
     } finally {
+      inFlightRef.current = false
       setSending(false)
       clearingRef.current = false
     }
@@ -117,6 +123,8 @@ function AgentChat() {
 
   const send = useCallback(
     async (question: string) => {
+      if (inFlightRef.current) return
+      inFlightRef.current = true
       setError(null)
       setSending(true)
       try {
@@ -126,6 +134,7 @@ function AgentChat() {
       } catch (err) {
         if (!clearingRef.current) setError(describeRunError(err))
       } finally {
+        inFlightRef.current = false
         setSending(false)
         clearingRef.current = false
       }
@@ -161,7 +170,8 @@ function AgentChat() {
       setError('助手还没连接上，请稍后重试')
       return
     }
-    if (sending || agent.isRunning) return
+    // 上一次运行还没收尾时直接忽略：连点、回车与点击同时触发都走这里
+    if (inFlightRef.current || sending || agent.isRunning) return
 
     setInput('')
     void send(question)
