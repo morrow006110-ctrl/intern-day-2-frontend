@@ -37,8 +37,8 @@ export default function LoginPage({ onSuccess }: LoginPageProps) {
   return (
     <div className="page page--centered">
       <form className="card login-card" onSubmit={handleSubmit} noValidate>
-        <h1 className="login-title">记账本</h1>
-        <p className="hint">请登录后使用，账号由管理员初始化</p>
+        <h1 className="login-title">温隅工作台</h1>
+        <p className="hint">按你设定的时段安排起身活动，每天该做几次一目了然</p>
 
         <label className="field">
           <span className="field__label">账号</span>

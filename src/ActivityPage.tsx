@@ -1,5 +1,5 @@
 /**
- * 久坐活动助手页面。
+ * 温隅工作台的活动助手页面。
  *
  * 三个子视图共用同一份数据：今日安排、时段设置、本周统计。
  * 所有状态变更都以后端返回值为准，操作完重新拉一次列表和统计，
@@ -7,7 +7,6 @@
  */
 
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
-import AgentPanel from './AgentPanel'
 import {
   ApiError,
   completeActivity,
@@ -17,7 +16,6 @@ import {
   formatDateLabel,
   generateActivities,
   listActivities,
-  logout,
   postponeActivity,
   saveActivitySettings,
   skipActivity,
@@ -29,16 +27,17 @@ import {
   type ActivitySettings,
   type ActivityStatus,
   type SuggestResult,
-  type User,
   type WeeklyStats,
 } from './api'
+import { IconClock, IconDone, IconPlan, IconSkip } from './icons'
+
+/** 视图由侧栏控制，页面本身不再维护切换状态 */
+type View = 'today' | 'settings' | 'stats'
 
 interface ActivityPageProps {
-  user: User
-  onLogout: () => void
+  view: View
 }
 
-type View = 'today' | 'settings' | 'stats'
 type LoadState = 'loading' | 'ready' | 'error'
 
 const STATUS_LABEL: Record<ActivityStatus, string> = {
@@ -46,12 +45,6 @@ const STATUS_LABEL: Record<ActivityStatus, string> = {
   completed: '已完成',
   postponed: '已推迟',
   skipped: '已跳过',
-}
-
-const VIEW_LABEL: Record<View, string> = {
-  today: '今日安排',
-  settings: '时段设置',
-  stats: '本周统计',
 }
 
 const EMPTY_SETTINGS: ActivitySettings = {
@@ -69,8 +62,7 @@ const EMPTY_SETTINGS: ActivitySettings = {
   postpone_default: 'next_slot',
 }
 
-export default function ActivityPage({ user, onLogout }: ActivityPageProps) {
-  const [view, setView] = useState<View>('today')
+export default function ActivityPage({ view }: ActivityPageProps) {
   const [date, setDate] = useState(today)
 
   const [settings, setSettings] = useState<ActivitySettings | null>(null)
@@ -93,9 +85,6 @@ export default function ActivityPage({ user, onLogout }: ActivityPageProps) {
   const [suggesting, setSuggesting] = useState(false)
   const [suggest, setSuggest] = useState<SuggestResult | null>(null)
   const [hint, setHint] = useState('')
-
-  const [agentOpen, setAgentOpen] = useState(false)
-  const [loggingOut, setLoggingOut] = useState(false)
 
   const load = useCallback(async () => {
     setLoadState('loading')
@@ -144,6 +133,12 @@ export default function ActivityPage({ user, onLogout }: ActivityPageProps) {
       return known.get(key) ?? { date: key, planned: 0, completed: 0, postponed: 0, skipped: 0 }
     })
   }, [stats])
+
+  // 柱状图统一按本周计划最多的一天缩放，否则每天各自满格就看不出差别
+  const chartMax = useMemo(
+    () => Math.max(1, ...weekDays.map((day) => day.planned)),
+    [weekDays],
+  )
 
   async function refresh() {
     const [list, weekly] = await Promise.all([listActivities(date), fetchWeeklyStats(weekStartOf())])
@@ -248,60 +243,8 @@ export default function ActivityPage({ user, onLogout }: ActivityPageProps) {
     }
   }
 
-  async function handleLogout() {
-    if (loggingOut) return
-    setLoggingOut(true)
-    try {
-      await logout()
-    } catch {
-      // 凭证已失效也视为退出成功
-    } finally {
-      setLoggingOut(false)
-      onLogout()
-    }
-  }
-
   return (
     <div className="page">
-      <header className="topbar">
-        <div>
-          <h1 className="topbar__title">久坐活动助手</h1>
-          <p className="hint">
-            当前用户：{user.display_name}（{user.username}）
-          </p>
-        </div>
-        <div className="topbar__actions">
-          <button
-            className="button button--agent"
-            type="button"
-            onClick={() => setAgentOpen(true)}
-            aria-haspopup="dialog"
-            aria-expanded={agentOpen}
-          >
-            AI 助手
-          </button>
-          <button className="button" type="button" onClick={handleLogout} disabled={loggingOut}>
-            {loggingOut ? '退出中…' : '退出登录'}
-          </button>
-        </div>
-      </header>
-
-      <AgentPanel open={agentOpen} onClose={() => setAgentOpen(false)} user={user} />
-
-      <nav className="view-tabs" aria-label="活动助手分区">
-        {(Object.keys(VIEW_LABEL) as View[]).map((key) => (
-          <button
-            key={key}
-            type="button"
-            className={`view-tabs__item ${view === key ? 'is-active' : ''}`}
-            onClick={() => setView(key)}
-            aria-current={view === key ? 'page' : undefined}
-          >
-            {VIEW_LABEL[key]}
-          </button>
-        ))}
-      </nav>
-
       {loadState === 'loading' ? <p className="hint">正在读取活动安排…</p> : null}
 
       {loadState === 'error' ? (
@@ -317,16 +260,31 @@ export default function ActivityPage({ user, onLogout }: ActivityPageProps) {
         <>
           <section className="stats" aria-label="今日概览">
             <div className="stat">
-              <span className="stat__label">当日计划</span>
-              <span className="stat__value">{summary.total}</span>
+              <span className="stat__icon stat__icon--blue">
+                <IconPlan size={17} />
+              </span>
+              <span className="stat__body">
+                <span className="stat__value">{summary.total}</span>
+                <span className="stat__label">当日计划</span>
+              </span>
             </div>
             <div className="stat">
-              <span className="stat__label">已完成</span>
-              <span className="stat__value stat__value--income">{summary.done}</span>
+              <span className="stat__icon stat__icon--sage">
+                <IconDone size={17} />
+              </span>
+              <span className="stat__body">
+                <span className="stat__value stat__value--income">{summary.done}</span>
+                <span className="stat__label">已完成</span>
+              </span>
             </div>
             <div className="stat">
-              <span className="stat__label">待处理</span>
-              <span className="stat__value stat__value--expense">{summary.pending}</span>
+              <span className="stat__icon stat__icon--rose">
+                <IconClock size={17} />
+              </span>
+              <span className="stat__body">
+                <span className="stat__value stat__value--expense">{summary.pending}</span>
+                <span className="stat__label">待处理</span>
+              </span>
             </div>
           </section>
 
@@ -582,26 +540,29 @@ export default function ActivityPage({ user, onLogout }: ActivityPageProps) {
               />
               <span className="field__label">启用免打扰时段</span>
             </label>
-            <label className="field">
-              <span className="field__label">免打扰开始</span>
-              <input
-                className="input"
-                type="time"
-                value={draft.quiet_start ?? ''}
-                disabled={draft.quiet_start === null}
-                onChange={(event) => setDraft({ ...draft, quiet_start: event.target.value })}
-              />
-            </label>
-            <label className="field">
-              <span className="field__label">免打扰结束</span>
-              <input
-                className="input"
-                type="time"
-                value={draft.quiet_end ?? ''}
-                disabled={draft.quiet_end === null}
-                onChange={(event) => setDraft({ ...draft, quiet_end: event.target.value })}
-              />
-            </label>
+            {/* 只有勾选后才展开具体时间，未启用时不留两个读不了的空输入框 */}
+            {draft.quiet_start !== null ? (
+              <>
+                <label className="field">
+                  <span className="field__label">免打扰开始</span>
+                  <input
+                    className="input"
+                    type="time"
+                    value={draft.quiet_start ?? ''}
+                    onChange={(event) => setDraft({ ...draft, quiet_start: event.target.value })}
+                  />
+                </label>
+                <label className="field">
+                  <span className="field__label">免打扰结束</span>
+                  <input
+                    className="input"
+                    type="time"
+                    value={draft.quiet_end ?? ''}
+                    onChange={(event) => setDraft({ ...draft, quiet_end: event.target.value })}
+                  />
+                </label>
+              </>
+            ) : null}
           </div>
 
           <div className="form-grid">
@@ -672,20 +633,40 @@ export default function ActivityPage({ user, onLogout }: ActivityPageProps) {
         <>
           <section className="stats stats--four" aria-label="本周汇总">
             <div className="stat">
-              <span className="stat__label">本周计划</span>
-              <span className="stat__value">{stats?.planned ?? 0}</span>
+              <span className="stat__icon stat__icon--blue">
+                <IconPlan size={17} />
+              </span>
+              <span className="stat__body">
+                <span className="stat__value">{stats?.planned ?? 0}</span>
+                <span className="stat__label">本周计划</span>
+              </span>
             </div>
             <div className="stat">
-              <span className="stat__label">完成</span>
-              <span className="stat__value stat__value--income">{stats?.completed ?? 0}</span>
+              <span className="stat__icon stat__icon--sage">
+                <IconDone size={17} />
+              </span>
+              <span className="stat__body">
+                <span className="stat__value stat__value--income">{stats?.completed ?? 0}</span>
+                <span className="stat__label">完成</span>
+              </span>
             </div>
             <div className="stat">
-              <span className="stat__label">推迟次数</span>
-              <span className="stat__value">{stats?.postponed ?? 0}</span>
+              <span className="stat__icon stat__icon--tan">
+                <IconClock size={17} />
+              </span>
+              <span className="stat__body">
+                <span className="stat__value">{stats?.postponed ?? 0}</span>
+                <span className="stat__label">推迟次数</span>
+              </span>
             </div>
             <div className="stat">
-              <span className="stat__label">今天不方便</span>
-              <span className="stat__value stat__value--expense">{stats?.skipped ?? 0}</span>
+              <span className="stat__icon stat__icon--rose">
+                <IconSkip size={17} />
+              </span>
+              <span className="stat__body">
+                <span className="stat__value stat__value--expense">{stats?.skipped ?? 0}</span>
+                <span className="stat__label">今天不方便</span>
+              </span>
             </div>
           </section>
 
@@ -700,39 +681,71 @@ export default function ActivityPage({ user, onLogout }: ActivityPageProps) {
             {!stats ? (
               <p className="empty">本周还没有活动记录，生成安排并完成几次之后这里就会有数字。</p>
             ) : (
-              <ul className="week-list">
-                {weekDays.map((day) => (
-                  <li className="week-row" key={day.date}>
-                    <span className="week-row__date">
-                      {weekdayLabel(day.date)} {formatDateLabel(day.date)}
-                    </span>
-                    <span className="week-row__numbers">
-                      计划 {day.planned} · 完成 {day.completed} · 推迟 {day.postponed} · 跳过{' '}
-                      {day.skipped}
-                    </span>
-                    <span className="week-row__bar" aria-hidden="true">
-                      <i
-                        style={{
-                          width: `${
-                            day.planned === 0
-                              ? 0
-                              : Math.round((day.completed / day.planned) * 100)
-                          }%`,
-                        }}
-                      />
-                    </span>
-                  </li>
-                ))}
-              </ul>
+              <>
+                <div
+                  className="chart"
+                  role="img"
+                  aria-label="本周每天的计划数量柱状图，柱内按完成、跳过、待完成分色"
+                >
+                  {weekDays.map((day) => {
+                    const plannedHeight = Math.round((day.planned / chartMax) * 100)
+                    const done = day.completed
+                    const skipped = day.skipped
+                    const rest = Math.max(0, day.planned - done - skipped)
+                    const detail = `计划 ${day.planned} · 完成 ${done} · 推迟 ${day.postponed} · 跳过 ${skipped}`
+                    return (
+                      <div className="chart__col" key={day.date}>
+                        <span className="chart__value">{done}</span>
+                        <span className="chart__track" title={detail}>
+                          {day.planned > 0 ? (
+                            <i className="chart__stack" style={{ height: `${plannedHeight}%` }}>
+                              {done > 0 ? (
+                                <i
+                                  className="chart__seg chart__seg--done"
+                                  style={{ flexGrow: done }}
+                                />
+                              ) : null}
+                              {skipped > 0 ? (
+                                <i
+                                  className="chart__seg chart__seg--skipped"
+                                  style={{ flexGrow: skipped }}
+                                />
+                              ) : null}
+                              {rest > 0 ? (
+                                <i
+                                  className="chart__seg chart__seg--rest"
+                                  style={{ flexGrow: rest }}
+                                />
+                              ) : null}
+                            </i>
+                          ) : null}
+                        </span>
+                        <span className="chart__label">{weekdayLabel(day.date)}</span>
+                        <span className="chart__date">{day.date.slice(5).replace('-', '/')}</span>
+                      </div>
+                    )
+                  })}
+                </div>
+
+                <p className="chart__legend">
+                  <span>
+                    <i className="chart__dot chart__dot--done" />
+                    完成
+                  </span>
+                  <span>
+                    <i className="chart__dot chart__dot--skipped" />
+                    跳过
+                  </span>
+                  <span>
+                    <i className="chart__dot chart__dot--rest" />
+                    待完成
+                  </span>
+                </p>
+              </>
             )}
           </section>
         </>
       ) : null}
-
-      <footer className="footer">
-        <span>活动间隔由你自己设置，不构成任何健康或医疗建议</span>
-        <span>后端接口：{import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8000'}</span>
-      </footer>
     </div>
   )
 }
