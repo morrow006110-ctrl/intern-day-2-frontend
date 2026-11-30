@@ -132,6 +132,22 @@ export function login(username: string, password: string): Promise<{ token: stri
   })
 }
 
+/** 注册成功后端直接返回登录令牌，调用方存下即可进入工作台 */
+export function register(
+  username: string,
+  password: string,
+  displayName?: string,
+): Promise<{ token: string; user: User }> {
+  return request('/auth/register', {
+    method: 'POST',
+    body: JSON.stringify({
+      username,
+      password,
+      display_name: displayName?.trim() || null,
+    }),
+  })
+}
+
 export function fetchMe(): Promise<User> {
   return request('/auth/me')
 }
