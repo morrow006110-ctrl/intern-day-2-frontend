@@ -266,6 +266,7 @@ docker compose 启动在 http://localhost:8000 。
 | `04-activity-settings.jpg` | 时段设置表单 |
 | `05-activity-stats.jpg` | 本周统计，并排双柱（左跳过 / 右完成） |
 | `06-ledger-kept.jpg` | 原记账本页面，功能未受影响 |
+| `07-agent-confirm.png` | 助手给出建议后的「待确认建议」草稿卡（2 条默认勾选、可就地改时间），保存后才写库 |
 
 
 ## 已知问题与限制
