@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { ApiError, login, saveToken, type User } from './api'
+import Logo from './Logo'
 
 interface LoginPageProps {
   onSuccess: (user: User) => void
@@ -37,6 +38,7 @@ export default function LoginPage({ onSuccess }: LoginPageProps) {
   return (
     <div className="page page--centered">
       <form className="card login-card" onSubmit={handleSubmit} noValidate>
+        <Logo size={84} className="login-logo" />
         <h1 className="login-title">温隅工作台</h1>
         <p className="hint">按你设定的时段安排起身活动，每天该做几次一目了然</p>
 

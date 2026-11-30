@@ -4,9 +4,9 @@ import AgentPanel from './AgentPanel'
 import { clearToken, fetchMe, getToken, logout, setUnauthorizedHandler, type User } from './api'
 import LedgerPage from './LedgerPage'
 import LoginPage from './LoginPage'
+import Logo from './Logo'
 import {
   IconChart,
-  IconLeaf,
   IconLogout,
   IconRobot,
   IconSliders,
@@ -145,7 +145,7 @@ export default function App() {
         <aside className="sidebar">
           <div className="sidebar__brand">
             <span className="sidebar__mark">
-              <IconLeaf size={25} />
+              <Logo size={42} />
             </span>
             <span className="sidebar__name">
               温隅工作台
