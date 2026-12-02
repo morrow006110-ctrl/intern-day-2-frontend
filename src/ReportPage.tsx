@@ -81,6 +81,8 @@ export default function ReportPage() {
       try {
         const next = await fetchDailyReport(date)
         setReport(next)
+        // 任务已经落地或已失败，「已排入队列」这句话就过期了，留着会和状态徽章打架。
+        if (next.status === 'completed' || next.status === 'failed') setNotice(null)
       } catch {
         // 单次失败不打断轮询，下一次继续；超过次数会自然停下
       }
