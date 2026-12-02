@@ -5,9 +5,11 @@ import { clearToken, fetchMe, getToken, logout, setUnauthorizedHandler, type Use
 import LedgerPage from './LedgerPage'
 import LoginPage from './LoginPage'
 import Logo from './Logo'
+import ReportPage from './ReportPage'
 import {
   IconChart,
   IconLogout,
+  IconReport,
   IconRobot,
   IconSliders,
   IconToday,
@@ -16,13 +18,14 @@ import {
 
 type Status = 'checking' | 'anonymous' | 'authenticated'
 
-/** 侧栏的四个入口：前三个属于活动助手，最后一个是被保留的记账本 */
-type NavKey = 'today' | 'settings' | 'stats' | 'ledger'
+/** 侧栏入口：三个活动助手视图 + 每日总结 + 保留的记账本 */
+type NavKey = 'today' | 'settings' | 'stats' | 'report' | 'ledger'
 
 const NAV_ITEMS: { key: NavKey; label: string; hint: string; icon: typeof IconToday }[] = [
   { key: 'today', label: '今日安排', hint: '今天要做的事', icon: IconToday },
   { key: 'settings', label: '时段设置', hint: '什么时候可以起来走走', icon: IconSliders },
   { key: 'stats', label: '本周统计', hint: '这一周完成得怎么样', icon: IconChart },
+  { key: 'report', label: '每日总结', hint: '后台自动生成的当天回顾', icon: IconReport },
   { key: 'ledger', label: '记账本', hint: '原来的收支记录', icon: IconWallet },
 ]
 
@@ -215,6 +218,8 @@ export default function App() {
 
           {nav === 'ledger' ? (
             <LedgerPage />
+          ) : nav === 'report' ? (
+            <ReportPage />
           ) : (
             <ActivityPage view={nav} reloadSignal={activityRev} />
           )}
