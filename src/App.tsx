@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { App as CapacitorApp } from '@capacitor/app'
+import { Capacitor } from '@capacitor/core'
 import ActivityPage from './ActivityPage'
 import AgentPanel from './AgentPanel'
 import { clearToken, fetchMe, getToken, logout, setUnauthorizedHandler, type User } from './api'
@@ -57,6 +59,12 @@ export default function App() {
   const [loggingOut, setLoggingOut] = useState(false)
   // 助手抽屉保存了建议后加一，让活动页补拉一次列表与统计
   const [activityRev, setActivityRev] = useState(0)
+  // 手机上内容区自己滚动，切页时把它放回顶部，别带着上一页的滚动位置
+  const mainRef = useRef<HTMLElement>(null)
+
+  useEffect(() => {
+    if (mainRef.current) mainRef.current.scrollTop = 0
+  }, [nav])
 
   // 任意接口返回 401 时的统一处理：清理本地状态并回登录页
   const handleUnauthorized = useCallback(() => {
@@ -69,6 +77,28 @@ export default function App() {
     setUnauthorizedHandler(handleUnauthorized)
     return () => setUnauthorizedHandler(null)
   }, [handleUnauthorized])
+
+  // Android 返回键：抽屉开着先关抽屉，二级页面先回今日安排，只有首页才退出应用
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform()) return
+    let handle: { remove: () => Promise<void> } | null = null
+    void CapacitorApp.addListener('backButton', () => {
+      if (agentOpen) {
+        setAgentOpen(false)
+        return
+      }
+      if (nav !== 'today') {
+        setNav('today')
+        return
+      }
+      void CapacitorApp.exitApp()
+    }).then((listener) => {
+      handle = listener
+    })
+    return () => {
+      void handle?.remove()
+    }
+  }, [agentOpen, nav])
 
   // 刷新页面时先向后端重新校验，不能只靠前端标志认定已登录
   useEffect(() => {
@@ -207,7 +237,7 @@ export default function App() {
           </div>
         </aside>
 
-        <main className="main">
+        <main className="main" ref={mainRef}>
           <header className="main__head">
             <h1 className="greeting">
               {greetingOf(new Date().getHours())}，{user.display_name}

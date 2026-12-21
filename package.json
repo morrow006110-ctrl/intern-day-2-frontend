@@ -14,6 +14,7 @@
   "dependencies": {
     "@ag-ui/client": "1.0.5",
     "@capacitor/android": "^8.7.1",
+    "@capacitor/app": "^8.1.2",
     "@capacitor/core": "^8.7.1",
     "@copilotkit/react-core": "1.89.0",
     "@copilotkit/runtime": "1.89.0",
