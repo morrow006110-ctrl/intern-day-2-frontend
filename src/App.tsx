@@ -3,7 +3,7 @@ import { App as CapacitorApp } from '@capacitor/app'
 import { Capacitor } from '@capacitor/core'
 import ActivityPage from './ActivityPage'
 import AgentPanel from './AgentPanel'
-import { clearToken, fetchMe, getToken, logout, setUnauthorizedHandler, type User } from './api'
+import { ApiError, clearToken, fetchMe, getToken, logout, setUnauthorizedHandler, type User } from './api'
 import LedgerPage from './LedgerPage'
 import LoginPage from './LoginPage'
 import Logo from './Logo'
@@ -18,7 +18,7 @@ import {
   IconWallet,
 } from './icons'
 
-type Status = 'checking' | 'anonymous' | 'authenticated'
+type Status = 'checking' | 'anonymous' | 'authenticated' | 'offline'
 
 /** 侧栏入口：三个活动助手视图 + 每日总结 + 保留的记账本 */
 type NavKey = 'today' | 'settings' | 'stats' | 'report' | 'ledger'
@@ -53,6 +53,8 @@ function todayLabel(): string {
 export default function App() {
   const [status, setStatus] = useState<Status>('checking')
   const [user, setUser] = useState<User | null>(null)
+  // 启动校验时后端不可达：保留凭证并展示离线页，等恢复后重试
+  const [bootError, setBootError] = useState<string | null>(null)
   // 默认进入今天要交付的活动助手，记账本保留为第四个入口
   const [nav, setNav] = useState<NavKey>('today')
   const [agentOpen, setAgentOpen] = useState(false)
@@ -101,32 +103,34 @@ export default function App() {
   }, [agentOpen, nav])
 
   // 刷新页面时先向后端重新校验，不能只靠前端标志认定已登录
-  useEffect(() => {
-    let cancelled = false
-
-    async function verifySession() {
-      if (!getToken()) {
-        setStatus('anonymous')
-        return
-      }
-      try {
-        const me = await fetchMe()
-        if (cancelled) return
-        setUser(me)
-        setStatus('authenticated')
-      } catch {
-        if (cancelled) return
+  const verifySession = useCallback(async () => {
+    if (!getToken()) {
+      setStatus('anonymous')
+      return
+    }
+    setStatus('checking')
+    setBootError(null)
+    try {
+      const me = await fetchMe()
+      setUser(me)
+      setStatus('authenticated')
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        // 凭证过期 / 被吊销：回登录页重新登录
         clearToken()
         setUser(null)
         setStatus('anonymous')
+        return
       }
-    }
-
-    void verifySession()
-    return () => {
-      cancelled = true
+      // 后端暂时不可达不等于登录失效：保留本地凭证，恢复后重试即可继续
+      setBootError(err instanceof ApiError ? err.message : '网络异常，请稍后重试')
+      setStatus('offline')
     }
   }, [])
+
+  useEffect(() => {
+    void verifySession()
+  }, [verifySession])
 
   const handleLogout = useCallback(async () => {
     if (loggingOut) return
@@ -149,6 +153,39 @@ export default function App() {
     return (
       <div className="page page--centered">
         <p className="hint">正在校验登录状态…</p>
+      </div>
+    )
+  }
+
+  if (status === 'offline') {
+    return (
+      <div className="page page--centered">
+        <div className="card login-card">
+          <h1 className="login-title">暂时连不上服务</h1>
+          <p className="hint">登录状态已保留，后端恢复后点「重试」即可继续，不需要重新登录。</p>
+          <p className="alert alert--error" role="alert">
+            <span>{bootError ?? '网络异常，请稍后重试'}</span>
+          </p>
+          <button
+            className="button button--primary button--block"
+            type="button"
+            onClick={() => void verifySession()}
+          >
+            重试
+          </button>
+          <p className="login-switch">
+            <button
+              className="login-switch__link"
+              type="button"
+              onClick={() => {
+                clearToken()
+                setStatus('anonymous')
+              }}
+            >
+              退出登录
+            </button>
+          </p>
+        </div>
       </div>
     )
   }

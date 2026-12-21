@@ -655,6 +655,16 @@ select.input {
   border: 1px solid rgba(195, 154, 144, 0.34);
 }
 
+/* 提示条里的操作按钮（如「重试」）不允许被长文案挤到折成竖排 */
+.alert > span {
+  min-width: 0;
+}
+
+.alert > .button {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
 .alert--ok {
   color: var(--income);
   background: var(--sage-tint);
@@ -1787,12 +1797,25 @@ select.input {
 }
 
 .report__error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
   padding: 10px 14px;
   font-size: 13px;
   line-height: 1.7;
   color: var(--danger);
   background: var(--rose-tint);
   border-radius: var(--radius-sm);
+}
+
+.report__error > span {
+  min-width: 0;
+}
+
+.report__error > .button {
+  flex: 0 0 auto;
+  white-space: nowrap;
 }
 
 .report__label {
