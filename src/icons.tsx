@@ -66,6 +66,32 @@ export function IconChart({ size = 18, className }: IconProps) {
   )
 }
 
+export function IconChevronLeft({ size = 18, className }: IconProps) {
+  return (
+    <svg {...base(size)} className={className}>
+      <path d="M14.5 5.5 8 12l6.5 6.5" />
+    </svg>
+  )
+}
+
+export function IconChevronRight({ size = 18, className }: IconProps) {
+  return (
+    <svg {...base(size)} className={className}>
+      <path d="M9.5 5.5 16 12l-6.5 6.5" />
+    </svg>
+  )
+}
+
+export function IconReport({ size = 18, className }: IconProps) {
+  return (
+    <svg {...base(size)} className={className}>
+      <path d="M6.5 3.5h7.6l4.4 4.5v12.5h-12z" />
+      <path d="M14 3.5V8h4.4" />
+      <path d="M9 11.5h6M9 14.5h6M9 8.5h2.2" />
+    </svg>
+  )
+}
+
 export function IconWallet({ size = 18, className }: IconProps) {
   return (
     <svg {...base(size)} className={className}>

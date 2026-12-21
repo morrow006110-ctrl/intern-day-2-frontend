@@ -381,3 +381,76 @@ export function appendMessage(
 export function deleteConversation(id: number): Promise<void> {
   return request(`/conversations/${id}`, { method: 'DELETE' })
 }
+
+// ---------------------------------------------------------------------------
+// 每日活动总结（后台由 ARQ worker 生成，页面只读结果）
+// ---------------------------------------------------------------------------
+
+export type DailyReportStatus =
+  | 'not_generated'
+  | 'pending'
+  | 'generating'
+  | 'completed'
+  | 'failed'
+
+export interface DailyReportStats {
+  planned_count: number
+  completed_count: number
+  skipped_count: number
+  unfinished_count: number
+  /** 推迟操作次数，可能与完成数重叠 */
+  postpone_count: number
+  /** 用户自报的久坐情况，没有记录时为「未记录」 */
+  sitting_note: string
+}
+
+export interface DailyReport {
+  date: string
+  status: DailyReportStatus
+  stats: DailyReportStats | null
+  summary: string
+  suggestion: string
+  /** 排查用的原始错误，页面不直接展示 */
+  error_message: string | null
+  /** 给页面看的概括提示，例如「模型响应超时」 */
+  error_hint: string | null
+  generated_at: string | null
+}
+
+export interface DailyReportQueued {
+  date: string
+  status: 'queued' | 'exists'
+  deduped: boolean
+  report: DailyReport | null
+}
+
+export function fetchDailyReport(date?: string): Promise<DailyReport> {
+  const query = date ? `?date=${encodeURIComponent(date)}` : ''
+  return request(`/reports/daily${query}`)
+}
+
+/** 手动排队补跑某天；接口只确认入队，结果要靠轮询 */
+export function generateDailyReport(date: string): Promise<DailyReportQueued> {
+  return request('/reports/daily/generate', {
+    method: 'POST',
+    body: JSON.stringify({ date }),
+  })
+}
+
+/** 本地时区的「昨天」，即最近一个已结束的自然日 */
+export function lastFinishedDay(): string {
+  const day = new Date()
+  day.setDate(day.getDate() - 1)
+  return `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(
+    day.getDate(),
+  ).padStart(2, '0')}`
+}
+
+/** 按 YYYY-MM-DD 前后挪动若干天，用于日报页切换日期 */
+export function shiftDay(date: string, offset: number): string {
+  const parsed = new Date(`${date}T00:00:00`)
+  parsed.setDate(parsed.getDate() + offset)
+  return `${parsed.getFullYear()}-${String(parsed.getMonth() + 1).padStart(2, '0')}-${String(
+    parsed.getDate(),
+  ).padStart(2, '0')}`
+}
