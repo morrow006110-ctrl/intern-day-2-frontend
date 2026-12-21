@@ -7,6 +7,7 @@
     "dev": "vite",
     "dev:runtime": "node server/runtime.mjs",
     "build": "tsc -b && vite build",
+    "build:android": "tsc -b && vite build --mode android",
     "lint": "oxlint",
     "preview": "vite preview"
   },
