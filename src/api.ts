@@ -5,8 +5,16 @@
  * - 任何接口返回 401 都清空本地凭证并通知上层回登录页，后端仍独立鉴权。
  */
 
-const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8000').replace(/\/$/, '')
+/** 地址在构建时由 VITE_API_BASE_URL 注入（.env / .env.android.local），缺省回退到本机 8000 */
+export function resolveApiBaseUrl(raw: string | undefined): string {
+  return (raw || 'http://localhost:8000').replace(/\/$/, '')
+}
+
+const API_BASE_URL = resolveApiBaseUrl(import.meta.env.VITE_API_BASE_URL)
 const TOKEN_KEY = 'ledger.token'
+// 后端停机或手机网络不通时，底层 TCP 可能拖到 30 秒以上才失败；统一 10 秒主动中断，
+// 让页面尽早显示「网络异常」和重试入口，而不是一直停在加载中。
+const REQUEST_TIMEOUT_MS = 10_000
 
 export interface User {
   id: number
@@ -100,16 +108,29 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   if (token) headers.set('Authorization', `Bearer ${token}`)
 
   let response: Response
+  const controller = new AbortController()
+  const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS)
   try {
-    response = await fetch(`${API_BASE_URL}${path}`, { ...init, headers })
+    response = await fetch(`${API_BASE_URL}${path}`, {
+      ...init,
+      headers,
+      signal: controller.signal,
+    })
   } catch {
     throw new ApiError(0, '网络异常，无法连接后端服务，请确认后端已启动')
+  } finally {
+    clearTimeout(timeout)
   }
 
   if (response.status === 401) {
-    clearToken()
-    unauthorizedHandler?.()
-    throw new ApiError(401, '登录已失效，请重新登录')
+    // 登录/注册接口本身就是校验账号密码，401 是「账号或密码错误」，
+    // 不能让全局的「登录已失效」把它覆盖掉
+    const isCredentialCheck = path === '/auth/login' || path === '/auth/register'
+    if (!isCredentialCheck) {
+      clearToken()
+      unauthorizedHandler?.()
+      throw new ApiError(401, '登录已失效，请重新登录')
+    }
   }
 
   if (response.status === 204) {

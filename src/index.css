@@ -58,6 +58,12 @@
   box-sizing: border-box;
 }
 
+/* 关掉 Android WebView 的字体自动放大，避免字号随系统排版被胀大、挤坏窄屏顶栏 */
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
 body {
   margin: 0;
   min-height: 100vh;
@@ -386,9 +392,14 @@ textarea {
 
 .page--centered {
   min-height: 100vh;
-  justify-content: center;
+  min-height: 100dvh;
   align-items: center;
-  padding: 24px;
+  padding: max(24px, env(safe-area-inset-top)) 24px max(24px, env(safe-area-inset-bottom));
+}
+
+/* 内容放得下时垂直居中；视口被软键盘压矮后改为从顶部开始，整页可滚动到被挡住的字段 */
+.page--centered > * {
+  margin-block: auto;
 }
 
 .hint {
@@ -642,6 +653,16 @@ select.input {
   color: #a4625a;
   background: rgba(195, 154, 144, 0.16);
   border: 1px solid rgba(195, 154, 144, 0.34);
+}
+
+/* 提示条里的操作按钮（如「重试」）不允许被长文案挤到折成竖排 */
+.alert > span {
+  min-width: 0;
+}
+
+.alert > .button {
+  flex: 0 0 auto;
+  white-space: nowrap;
 }
 
 .alert--ok {
@@ -1460,29 +1481,58 @@ select.input {
 }
 
 @media (max-width: 900px) {
+  /* 手机/横屏：窗口锁在视口高度内，内容区自己滚动，顶栏不再随页面滚走 */
   .shell {
+    height: 100vh;
+    height: 100dvh;
     padding: 12px;
+    padding-top: max(12px, env(safe-area-inset-top));
+    padding-bottom: max(12px, env(safe-area-inset-bottom));
+    padding-left: max(12px, env(safe-area-inset-left));
+    padding-right: max(12px, env(safe-area-inset-right));
   }
 
   .shell__window {
     grid-template-columns: minmax(0, 1fr);
-    min-height: calc(100vh - 24px);
+    /* 单列后依次是顶栏、工具条、内容区三行，内容区吃掉剩余高度自己滚动 */
+    grid-template-rows: auto auto minmax(0, 1fr);
+    height: 100%;
+    min-height: 0;
     border-radius: 20px;
   }
 
-  /* 窄屏把侧栏压成横向工具条 */
+  /* 窄屏侧栏改两行顶栏：第一行品牌 + 操作，第二行五项等分导航 */
   .sidebar {
-    flex-direction: row;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      'brand foot'
+      'nav nav';
     align-items: center;
-    gap: 10px;
+    gap: 8px;
     padding: 10px 12px;
     border-right: none;
     border-bottom: 1px solid rgba(255, 255, 255, 0.5);
   }
 
   .sidebar__brand {
+    grid-area: brand;
+    min-width: 0;
+    gap: 8px;
     padding: 0;
     border-bottom: none;
+  }
+
+  .sidebar__mark {
+    width: 38px;
+    height: 38px;
+  }
+
+  .sidebar__name {
+    font-size: 16px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .sidebar__name em {
@@ -1490,21 +1540,30 @@ select.input {
   }
 
   .sidebar__nav {
-    flex: 1;
-    flex-direction: row;
-    gap: 4px;
-    overflow-x: auto;
+    grid-area: nav;
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 2px;
+    overflow: visible;
   }
 
   .sidebar__item {
-    width: auto;
+    flex-direction: column;
+    justify-content: center;
+    gap: 2px;
+    width: 100%;
+    padding: 6px 2px;
+    font-size: 11.5px;
+    line-height: 1.25;
     white-space: nowrap;
+    text-align: center;
   }
 
   .sidebar__foot {
+    grid-area: foot;
     flex-direction: row;
     align-items: center;
-    gap: 6px;
+    gap: 4px;
     margin: 0;
     padding: 0;
     border-top: none;
@@ -1514,13 +1573,39 @@ select.input {
     display: none;
   }
 
+  .sidebar__ghost {
+    min-height: 44px;
+    padding: 0 9px;
+    gap: 5px;
+    font-size: 12.5px;
+    white-space: nowrap;
+  }
+
   .main {
-    padding: 18px 16px 16px;
-    overflow-y: visible;
+    min-height: 0;
+    padding: 16px 14px 18px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
   }
 
   .greeting {
     font-size: 21px;
+  }
+
+  /* 触屏点击区域：小按钮、日期切换和登录页文字链不小于 44px 命中高度 */
+  .button--small {
+    min-height: 44px;
+    padding: 8px 14px;
+  }
+
+  .report__step {
+    width: 44px;
+    height: 44px;
+  }
+
+  .login-switch__link {
+    padding: 10px 4px;
+    margin: -10px -4px;
   }
 }
 
@@ -1712,12 +1797,25 @@ select.input {
 }
 
 .report__error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
   padding: 10px 14px;
   font-size: 13px;
   line-height: 1.7;
   color: var(--danger);
   background: var(--rose-tint);
   border-radius: var(--radius-sm);
+}
+
+.report__error > span {
+  min-width: 0;
+}
+
+.report__error > .button {
+  flex: 0 0 auto;
+  white-space: nowrap;
 }
 
 .report__label {

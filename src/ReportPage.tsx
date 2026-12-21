@@ -146,8 +146,10 @@ export default function ReportPage() {
   // 任务书要求把「无活动记录」和「已生成」分开：这一天没有任何记录时，
   // 徽章不写「已生成」，否则容易被读成「这一天有安排且都处理好了」。
   const noActivity = status === 'completed' && stats !== null && stats.planned_count === 0
-  const badgeText = noActivity ? '无活动记录' : STATUS_LABEL[status]
-  const badgeModifier = noActivity ? 'empty' : status
+  // 读取失败时不能继续显示「未生成」，否则会被读成这一天确实没有日报
+  const badgeText =
+    state === 'error' ? '加载失败' : noActivity ? '无活动记录' : STATUS_LABEL[status]
+  const badgeModifier = state === 'error' ? 'failed' : noActivity ? 'empty' : status
   const onAction = stalled
     ? () => {
         setPollCount(0)
@@ -231,7 +233,7 @@ export default function ReportPage() {
               <IconChevronRight size={16} />
             </button>
           </div>
-          {status === 'completed' ? null : (
+          {state === 'error' || status === 'completed' ? null : (
             <button
               className="button button--small button--primary"
               type="button"
@@ -247,7 +249,12 @@ export default function ReportPage() {
 
         {state === 'loading' ? <p className="empty">正在读取这一天的日报…</p> : null}
         {state === 'error' ? (
-          <p className="report__error">{error ?? '加载失败'}</p>
+          <p className="report__error">
+            <span>{error ?? '加载失败'}</span>
+            <button className="button button--small" type="button" onClick={() => void load(date)}>
+              重试
+            </button>
+          </p>
         ) : null}
 
         {state === 'ready' && report ? (

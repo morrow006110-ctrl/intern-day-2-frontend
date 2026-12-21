@@ -206,6 +206,41 @@ CopilotKit 当前版本的官方集成方式是 Runtime + `HttpAgent`。直连�
 - 开发：VS Code「Reopen in Container」，pnpm install → pnpm dev --host 0.0.0.0
 - 独立启动（本仓库根目录）：docker compose up --build -d，访问 http://localhost:5173
 - 联调前提：后端已按其 README 启动在 8000 并放行 CORS 来源 http://localhost:5173
+- 测试：`pnpm test`（vitest，用例在 `tests/`，覆盖登录表单、接口封装、日报失败重试与移动端样式守卫）
+
+## Android App（Capacitor 8）构建与真机联调
+
+Web 端通过 Capacitor 8 打包为 Android Debug App，APK 内是 `dist` 构建产物，运行时不依赖 Vite / Live Reload 开发服务器。
+
+### 版本与环境
+- 依赖：`@capacitor/core`、`@capacitor/android`、`@capacitor/cli` 8.7.1；`@capacitor/app` 8.1.2（返回键处理）
+- 本机验证环境：Node 22、JDK 21、Android Studio 2026.2.3（满足 ≥2025.2.1）、Android SDK Platform 36（`compileSdk 36` / `minSdk 24`）、Gradle Wrapper 8.14.3、AGP 8.13.0
+- 真机：Xiaomi 14（Android 15 / API 35）；模拟器：`Medium_Phone_API_37.0`（Android 17 / API 37）
+- `android/local.properties` 由本机生成（指向本机 Android SDK），已在 `.gitignore` 中，不入库
+
+### 构建与安装
+```bash
+pnpm build:android                    # tsc -b && vite build --mode android（读取 .env.android.local）
+pnpm exec cap sync android           # 把 dist 同步为 android/app/src/main/assets/public
+cd android && ./gradlew assembleDebug # Windows: gradlew.bat assembleDebug；或 Android Studio 直接 Run
+# 产物：android/app/build/outputs/apk/debug/app-debug.apk（约 11 MB）
+adb install -r android/app/build/outputs/apk/debug/app-debug.apk
+```
+
+> 本机在 `ledger-frontend:local` 容器内跑 pnpm（容器与宿主机 pnpm 版本不同，统一用容器版）；`gradlew` 在宿主机用 Android Studio 自带的 JDK 21 执行。
+
+### 后端地址如何切换
+- WebView 的页面源固定是 Capacitor 的 `https://localhost`，不是电脑的 localhost；后端地址由构建时的 `VITE_API_BASE_URL` 写进 JS。
+- 本地联调在 `.env.android.local` 写电脑局域网地址，例如 `VITE_API_BASE_URL=http://<电脑 WLAN IP>:8001`（该文件被 `*.local` 忽略，不入库）；普通开发仍用 `.env` 的 `http://localhost:8001`。
+- 换网络 / 换 IP：改 `.env.android.local` 后依次执行 `pnpm build:android` → `cap sync` → `gradlew assembleDebug` → `adb install -r`，没有硬编码地址。
+- 真机：手机与电脑连同一 Wi-Fi，手机访问电脑 WLAN IP；模拟器：可直接访问电脑 WLAN IP（本机实测），或按 Android 惯例用 `http://10.0.2.2:<端口>` 访问宿主机。
+- 后端需在 `CORS_ORIGINS` 中放行 `https://localhost`；后端 8000 被占用时可在后端仓库用 `compose.override.yaml` 映射 `8001:8000`（该本地覆盖文件不入库）。
+- 安全配置仅影响 Debug 变体：`android/app/src/debug/AndroidManifest.xml` 的 `usesCleartextTraffic="true"`（Android 9+ 默认禁明文 HTTP）；`capacitor.config.ts` 仅在检测到本机存在 `.env.android.local` 时开启 `android.allowMixedContent`（`https` 页面访问 `http` 后端）。仓库不含 `.env.android.local`；正式 Release 构建应在干净检出（无该文件）上执行 `cap sync`，或删除该文件后重新同步，确保 `capacitor.config.json` 不保留混合内容放行与联调地址。
+- 首次真机连接：手机开启开发者选项 → 无线调试 → 配对码配对（`adb pair <ip:port>`）→ `adb devices` 确认；小米还需打开「USB 安装」与「USB 调试（安全设置）」，否则 `adb install` 报 `INSTALL_FAILED_USER_RESTRICTED`。
+
+### 文档与验证记录
+- 移动端适配（板块 3）：`docs/mobile-adaptation.md`，修复前后截图在 `docs/screenshots/day-7-mobile/`
+- 端到端 7 场景（板块 4）：`docs/day-7-e2e.md`，截图在 `docs/screenshots/day-7-e2e/`
 
 ## 配套仓库与联调版本
 - 后端仓库：https://github.com/morrow006110-ctrl/intern-day-2-backend
@@ -220,7 +255,7 @@ docker compose 启动在 http://localhost:8000 。
 | 页面保护 | 未登录直接打开 http://localhost:5173 | 停留在登录页，不展示受保护内容 |
 | 正常登录 | 输入 demo + 密码点登录 | 进入功能页，显示后端返回的“温隅客（demo）” |
 | 空值校验 | 不填任何内容直接点登录 | 提示“请输入账号和密码” |
-| 错误密码 | 故意写错密码提交 | 提示“登录已失效，请重新登录” |
+| 错误密码 | 故意写错密码提交 | 提示“登录已失效，请重新登录”（2026-12-21 已修正为保留后端原文“账号或密码错误”） |
 | 自选功能 | 新增支出 25.50（餐饮，备注“容器自测”） | 列表出现条目，本月支出 ¥25.50、结余 ¥2,974.50 |
 | 刷新页面 | 登录后刷新浏览器 | 保持登录，用户信息重新经 GET /auth/me 校验 |
 | 退出登录 | 点击“退出登录” | 回到登录页；旧令牌调后端受保护接口返回 401 |

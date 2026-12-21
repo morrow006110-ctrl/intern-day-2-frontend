@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  仅 Debug 变体生效：允许 http:// 明文请求，用于连接本机开发后端。
+  Gradle 只会把 src/debug 的清单合并进 debug 包；release 构建不含此开关。
+  不写具体 IP，避免把开发机地址提交进仓库。
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application android:usesCleartextTraffic="true" />
+</manifest>
