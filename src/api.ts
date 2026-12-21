@@ -132,6 +132,22 @@ export function login(username: string, password: string): Promise<{ token: stri
   })
 }
 
+/** 注册成功后端直接返回登录令牌，调用方存下即可进入工作台 */
+export function register(
+  username: string,
+  password: string,
+  displayName?: string,
+): Promise<{ token: string; user: User }> {
+  return request('/auth/register', {
+    method: 'POST',
+    body: JSON.stringify({
+      username,
+      password,
+      display_name: displayName?.trim() || null,
+    }),
+  })
+}
+
 export function fetchMe(): Promise<User> {
   return request('/auth/me')
 }
@@ -170,4 +186,198 @@ export function today(): string {
 
 export function formatAmount(value: number): string {
   return value.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+}
+
+// ---------------------------------------------------------------------------
+// 温隅工作台 · 活动助手
+// ---------------------------------------------------------------------------
+
+export type ActivityType = 'walk' | 'water' | 'stretch' | 'stand'
+export type ActivityStatus = 'planned' | 'completed' | 'postponed' | 'skipped'
+export type ActivitySource = 'auto' | 'agent'
+
+export interface ActivitySettings {
+  work_start: string
+  work_end: string
+  morning_start: string
+  morning_end: string
+  afternoon_start: string
+  afternoon_end: string
+  quiet_start: string | null
+  quiet_end: string | null
+  daily_target: number
+  remind_enabled: boolean
+  remind_in_work_hours: boolean
+  postpone_default: 'next_slot' | 'ask'
+  updated_at?: string | null
+}
+
+export interface ActivityItem {
+  id: number
+  plan_date: string
+  activity_type: ActivityType
+  title: string
+  description: string
+  scheduled_at: string
+  status: ActivityStatus
+  source: ActivitySource
+  postponed_from: string | null
+  skip_reason: string | null
+}
+
+export interface ActivityList {
+  date: string
+  items: ActivityItem[]
+  total: number
+}
+
+/** 一条待确认的建议：时间只有 HH:MM，日期在外层带上 */
+export interface SuggestionItem {
+  activity_type: ActivityType
+  title: string
+  description: string
+  scheduled_at: string
+}
+
+export interface DailyStat {
+  date: string
+  planned: number
+  completed: number
+  postponed: number
+  skipped: number
+}
+
+export interface WeeklyStats {
+  week_start: string
+  week_end: string
+  planned: number
+  completed: number
+  postponed: number
+  skipped: number
+  daily: DailyStat[]
+}
+
+export function fetchActivitySettings(): Promise<ActivitySettings> {
+  return request('/activities/settings')
+}
+
+export function saveActivitySettings(input: ActivitySettings): Promise<ActivitySettings> {
+  return request('/activities/settings', { method: 'PUT', body: JSON.stringify(input) })
+}
+
+export function listActivities(date: string): Promise<ActivityList> {
+  return request(`/activities?date=${encodeURIComponent(date)}`)
+}
+
+export function generateActivities(date: string, overwrite = false): Promise<ActivityList> {
+  const query = new URLSearchParams({ date, overwrite: String(overwrite) })
+  return request(`/activities/generate?${query.toString()}`, { method: 'POST' })
+}
+
+export function completeActivity(id: number): Promise<ActivityItem> {
+  return request(`/activities/${id}/complete`, { method: 'POST' })
+}
+
+export function postponeActivity(id: number): Promise<ActivityItem> {
+  return request(`/activities/${id}/postpone`, { method: 'POST' })
+}
+
+export function skipActivity(id: number, reason: string | null): Promise<ActivityItem> {
+  return request(`/activities/${id}/skip`, {
+    method: 'POST',
+    body: JSON.stringify({ reason }),
+  })
+}
+
+/**
+ * 确认保存助手给出的建议。
+ *
+ * 后端会逐条重新校验免打扰、可用时段和间隔，不通过时返回 422，
+ * 所以这里不做任何「前端认为合法」的假设。
+ */
+export function confirmSuggestions(date: string, items: SuggestionItem[]): Promise<ActivityList> {
+  return request('/activities/confirm', {
+    method: 'POST',
+    body: JSON.stringify({ date, items }),
+  })
+}
+
+export function fetchWeeklyStats(weekStart?: string): Promise<WeeklyStats> {
+  const query = weekStart ? `?week_start=${encodeURIComponent(weekStart)}` : ''
+  return request(`/activities/stats/weekly${query}`)
+}
+
+/** 本周周一，格式 YYYY-MM-DD */
+export function weekStartOf(date = new Date()): string {
+  const day = new Date(date)
+  const weekday = (day.getDay() + 6) % 7 // 周一为 0
+  day.setDate(day.getDate() - weekday)
+  return `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(
+    day.getDate(),
+  ).padStart(2, '0')}`
+}
+
+export function formatDateLabel(date: string): string {
+  const [, month, day] = date.split('-')
+  return `${Number(month)} 月 ${Number(day)} 日`
+}
+
+export function weekdayLabel(date: string): string {
+  const names = ['周日', '周一', '周二', '周三', '周四', '周五', '周六']
+  const parsed = new Date(`${date}T00:00:00`)
+  return Number.isNaN(parsed.getTime()) ? date : names[parsed.getDay()]
+}
+
+// ---------------------------------------------------------------------------
+// 助手对话记录（后端持久化）
+// ---------------------------------------------------------------------------
+
+export interface ConversationSummary {
+  id: number
+  title: string
+  message_count: number
+  last_message: string | null
+  created_at: string
+  updated_at: string
+}
+
+export interface ChatMessage {
+  id: number
+  role: 'user' | 'assistant'
+  content: string
+  created_at: string
+}
+
+export interface ConversationDetail extends ConversationSummary {
+  messages: ChatMessage[]
+}
+
+export function createConversation(title?: string): Promise<ConversationSummary> {
+  return request('/conversations', {
+    method: 'POST',
+    body: JSON.stringify({ title: title ?? null }),
+  })
+}
+
+export function listConversations(limit = 30): Promise<{ items: ConversationSummary[]; total: number }> {
+  return request(`/conversations?limit=${limit}`)
+}
+
+export function fetchConversation(id: number): Promise<ConversationDetail> {
+  return request(`/conversations/${id}`)
+}
+
+export function appendMessage(
+  conversationId: number,
+  role: 'user' | 'assistant',
+  content: string,
+): Promise<ChatMessage> {
+  return request(`/conversations/${conversationId}/messages`, {
+    method: 'POST',
+    body: JSON.stringify({ role, content }),
+  })
+}
+
+export function deleteConversation(id: number): Promise<void> {
+  return request(`/conversations/${id}`, { method: 'DELETE' })
 }

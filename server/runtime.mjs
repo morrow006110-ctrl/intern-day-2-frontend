@@ -27,7 +27,7 @@ const PORT = Number(process.env.COPILOT_RUNTIME_PORT ?? 3001)
 const BACKEND_URL = (process.env.AGENT_BACKEND_URL ?? 'http://localhost:8000').replace(/\/$/, '')
 const BASE_PATH = '/api/copilotkit'
 /** 必须与后端 Agent 的 name 一致，前端用同一个标识发起对话 */
-const AGENT_ID = 'ledger_assistant'
+const AGENT_ID = 'sedentary_assistant'
 
 const runtime = new CopilotRuntime({
   // 工厂函数：每个请求单独建一个 HttpAgent，Authorization 跟着本次请求走，
