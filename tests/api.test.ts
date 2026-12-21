@@ -22,11 +22,11 @@ describe('resolveApiBaseUrl', () => {
   })
 
   it('去掉结尾斜杠，避免拼出双斜杠路径', () => {
-    expect(resolveApiBaseUrl('http://192.168.50.182:8001/')).toBe('http://192.168.50.182:8001')
+    expect(resolveApiBaseUrl('http://192.0.2.10:8001/')).toBe('http://192.0.2.10:8001')
   })
 
   it('Android 联调地址原样生效', () => {
-    expect(resolveApiBaseUrl('http://192.168.50.182:8001')).toBe('http://192.168.50.182:8001')
+    expect(resolveApiBaseUrl('http://192.0.2.10:8001')).toBe('http://192.0.2.10:8001')
   })
 })
 

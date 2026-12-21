@@ -10,7 +10,7 @@
 | Xiaomi 14（23127PN0CC） | Android 15（API 35） | 1200×2670 @480dpi | 400×852dp（dpr 3） | 系统字体缩放 1.25；手势导航；`edge-to-edge` 生效 |
 | Android Emulator：Medium_Phone_API_37.0 | Android 17（API 37） | 412×915dp 左右 | — | 用于补足较大屏尺寸的验证（见下文） |
 
-联调链路：App（WebView，源 `https://localhost`）→ 局域网 `http://192.168.50.182:8001`（电脑 WLAN 2 的 IP，Docker 映射 `8001→8000`）→ `localhost` 上 debug 变体 `usesCleartextTraffic=true` + Capacitor `allowMixedContent`（仅本地联调，见 `.env.android.local` 与 `capacitor.config.ts`）。
+联调链路：App（WebView，源 `https://localhost`）→ 局域网 `http://<电脑 WLAN IP>:8001`（电脑 WLAN 地址由本地 `.env.android.local` 注入，Docker 映射 `8001→8000`）→ `localhost` 上 debug 变体 `usesCleartextTraffic=true` + Capacitor `allowMixedContent`（仅本地联调，见 `.env.android.local` 与 `capacitor.config.ts`）。
 
 ---
 
@@ -35,7 +35,7 @@
 - 同步用 `100dvh` 与 `env(safe-area-inset-*)` 包住上下 padding（见问题 5）。
 
 **验证**
-- 账号聚焦、键盘弹出后：卡片顶部对齐可视区顶部，登录按钮和「注册一个」完整可见（`after-01-login-keyboard-account.png`，视口 533，提交按钮 bottom 496）。
+- 账号聚焦、键盘弹出后：卡片顶部对齐可视区顶部，登录按钮完整可见（`after-01-login-keyboard-account.png`，视口 533，提交按钮 bottom 496）；页面上滑后「注册一个」完整可见（`docs/screenshots/day-7-e2e/04-login-keyboard-scrolled.png`）。
 - 注册模式：页面可滚动到底，三个输入框、错误提示、提交按钮都能滚到可见（`after-02-login-register-scrolled.png`）。
 - 空提交触发校验错误后，键盘自动收起（点按钮失焦），错误提示和按钮都在正常视口内（`after-03-login-error-visible.png`）。
 
@@ -137,7 +137,7 @@
 ## 模拟器验证（较大屏 411×914dp）
 
 - 模拟器：`Medium_Phone_API_37.0`，API 37，1080×2400 @420dpi → **411×914dp（dpr 2.625）**，手势导航。
-- 安装同一份 Debug APK；`192.168.50.182:8001` 从模拟器 NAT 网络可直连。
+- 安装同一份 Debug APK；`<电脑 WLAN IP>:8001` 从模拟器 NAT 网络可直连。
 - 结果：
   - 冷启动 → 校验登录态（首帧「正在校验登录状态…」）→ 登录页正常居中（`after-15-emulator-login.png`）。
   - demo 账号登录成功，进入「今日安排」（`after-12-emulator-today.png`）；顶栏高 118px，品牌、操作按钮、五个导航项全部单行。
