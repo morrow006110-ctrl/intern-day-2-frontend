@@ -1,0 +1,19 @@
+# pnpm 12 默认拦截依赖的安装脚本，这里显式声明允许谁执行：
+# esbuild 需要下载对应平台的可执行文件，不跑脚本会缺少二进制；
+# @scarf/scarf 是安装期的匿名统计，练习项目不需要，用 ! 前缀拒绝。
+allowBuilds:
+  esbuild: true
+  '@scarf/scarf': false
+
+# 新发布的版本通常还在「最小发布间隔」保护期内，这里只对本次接入的包放行
+minimumReleaseAgeExclude:
+  - '@copilotkit/a2ui-renderer@1.89.0'
+  - '@copilotkit/core@1.89.0'
+  - '@copilotkit/learning@1.89.0'
+  - '@copilotkit/mcp-apps-renderer@1.89.0'
+  - '@copilotkit/react-core@1.89.0'
+  - '@copilotkit/runtime-client-gql@1.89.0'
+  - '@copilotkit/runtime@1.89.0'
+  - '@copilotkit/shared@1.89.0'
+  - '@copilotkit/web-components@1.89.0'
+  - '@copilotkit/web-inspector@1.89.0'

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import AgentPanel from './AgentPanel'
 import {
   ApiError,
   createRecord,
@@ -44,6 +45,8 @@ export default function LedgerPage({ user, onLogout }: LedgerPageProps) {
 
   const [deletingId, setDeletingId] = useState<number | null>(null)
   const [loggingOut, setLoggingOut] = useState(false)
+  // Agent 入口：只在登录后的本页面渲染，退出登录时随组件卸载一同消失
+  const [agentOpen, setAgentOpen] = useState(false)
 
   const load = useCallback(async () => {
     setLoadState('loading')
@@ -157,10 +160,23 @@ export default function LedgerPage({ user, onLogout }: LedgerPageProps) {
           <h1 className="topbar__title">记账本</h1>
           <p className="hint">当前用户：{user.display_name}（{user.username}）</p>
         </div>
-        <button className="button" type="button" onClick={handleLogout} disabled={loggingOut}>
-          {loggingOut ? '退出中…' : '退出登录'}
-        </button>
+        <div className="topbar__actions">
+          <button
+            className="button button--agent"
+            type="button"
+            onClick={() => setAgentOpen(true)}
+            aria-haspopup="dialog"
+            aria-expanded={agentOpen}
+          >
+            AI 助手
+          </button>
+          <button className="button" type="button" onClick={handleLogout} disabled={loggingOut}>
+            {loggingOut ? '退出中…' : '退出登录'}
+          </button>
+        </div>
       </header>
+
+      <AgentPanel open={agentOpen} onClose={() => setAgentOpen(false)} user={user} />
 
       <section className="stats" aria-label="本月汇总">
         <div className="stat">

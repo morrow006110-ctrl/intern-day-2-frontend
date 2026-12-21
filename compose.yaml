@@ -6,12 +6,34 @@
 # 不固定项目名：Compose 项目名跟随仓库目录名，多处克隆互不影响。
 
 services:
+  # CopilotKit Runtime：独立的 Node 进程，负责把前端对话请求转成 AG-UI 调用后端 /agent
+  runtime:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: ledger-frontend:local
+    container_name: ledger-frontend-runtime
+    command: ["node", "server/runtime.mjs"]
+    ports:
+      # 仅本机调试用；浏览器不直连这里，统一走 5173 的 /api/copilotkit 代理
+      - "3001:3001"
+    environment:
+      # 后端在另一个 Compose 项目里，容器内通过宿主机映射端口访问
+      AGENT_BACKEND_URL: ${AGENT_BACKEND_URL:-http://host.docker.internal:8000}
+      COPILOT_RUNTIME_PORT: 3001
+    extra_hosts:
+      # Linux 上 host.docker.internal 需要显式映射
+      - "host.docker.internal:host-gateway"
+    restart: unless-stopped
+
   web:
     build:
       context: .
       dockerfile: Dockerfile
     image: ledger-frontend:local
     container_name: ledger-frontend-web
+    depends_on:
+      - runtime
     ports:
       # 宿主机 5173 -> 容器 5173
       - "5173:5173"
@@ -19,4 +41,6 @@ services:
       # Vite 在启动时读取 VITE_ 前缀变量，这里的地址是「浏览器」访问后端的地址，
       # 不是容器内的服务名
       VITE_API_BASE_URL: ${VITE_API_BASE_URL:-http://localhost:8000}
+      # Vite 代理目标：容器内走服务名，不在宿主机暴露
+      COPILOT_RUNTIME_URL: http://runtime:3001
     restart: unless-stopped
