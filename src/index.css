@@ -637,6 +637,34 @@ select.input {
   border-radius: 8px;
 }
 
+/* 圆形图标按钮（卡片右上角的新增入口等） */
+.icon-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  color: var(--ink-soft);
+  background: rgba(255, 255, 255, 0.7);
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  cursor: pointer;
+  transition: background 0.16s ease, color 0.16s ease, border-color 0.16s ease;
+}
+
+.icon-button:hover:not(:disabled) {
+  color: var(--ink);
+  background: #fff;
+  border-color: rgba(122, 110, 96, 0.22);
+}
+
+.icon-button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
 /* 提示条 */
 .alert {
   display: flex;
@@ -816,6 +844,246 @@ select.input {
 }
 
 /* ---------------------------------------------------------------------------
+   时间选择：紧凑字段 + 弹出时/分滚轮（替代原生钟表盘时间选择器）
+   行高 48px 必须与 TimeWheelPicker.tsx 的 ITEM_HEIGHT 保持一致
+--------------------------------------------------------------------------- */
+
+.time-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 38px;
+  padding: 8px 12px;
+  font-size: 13.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+  background: rgba(255, 255, 255, 0.72);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  transition: border-color 0.16s ease, box-shadow 0.16s ease, background 0.16s ease;
+}
+
+.time-field:hover {
+  border-color: rgba(122, 110, 96, 0.24);
+}
+
+.time-field:focus-visible {
+  outline: none;
+  background: #fff;
+  border-color: rgba(154, 171, 139, 0.68);
+  box-shadow: 0 0 0 3px rgba(154, 171, 139, 0.16);
+}
+
+.time-field__value {
+  flex: 1;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.time-field__arrow {
+  flex: 0 0 auto;
+  color: var(--faint);
+}
+
+.time-picker {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+
+.time-picker__backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(70, 62, 54, 0.28);
+  backdrop-filter: blur(4px);
+}
+
+.time-picker__panel {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: min(360px, 100%);
+  padding: 24px 20px 20px;
+  background: #fbf8f3;
+  border: 1px solid rgba(255, 255, 255, 0.72);
+  border-radius: var(--radius-xl);
+  box-shadow: 0 28px 70px rgba(126, 112, 96, 0.24);
+  animation: time-picker-in 160ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes time-picker-in {
+  from {
+    transform: translateY(10px) scale(0.98);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0) scale(1);
+    opacity: 1;
+  }
+}
+
+.time-picker__title {
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--ink);
+}
+
+.time-picker__summary {
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+
+.time-wheel {
+  width: 100%;
+  margin-top: 8px;
+  padding: 6px 0;
+  background: rgba(255, 255, 255, 0.6);
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-lg);
+}
+
+.time-wheel__body {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  height: 144px; /* 3 行，每行 48px */
+}
+
+.time-wheel__band {
+  position: absolute;
+  top: 48px;
+  right: 14px;
+  left: 14px;
+  z-index: 0;
+  height: 48px;
+  pointer-events: none;
+  background: var(--sage-tint);
+  border-top: 1px solid rgba(143, 163, 126, 0.35);
+  border-bottom: 1px solid rgba(143, 163, 126, 0.35);
+  border-radius: 12px;
+}
+
+.time-wheel__col {
+  position: relative;
+  z-index: 1;
+  box-sizing: border-box;
+  width: 84px;
+  height: 144px;
+  padding: 48px 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-snap-type: y mandatory;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent 0,
+    #000 28%,
+    #000 72%,
+    transparent 100%
+  );
+  mask-image: linear-gradient(to bottom, transparent 0, #000 28%, #000 72%, transparent 100%);
+}
+
+.time-wheel__col::-webkit-scrollbar {
+  display: none;
+}
+
+.time-wheel__col:focus-visible {
+  outline: 2px solid rgba(154, 171, 139, 0.55);
+  outline-offset: 2px;
+  border-radius: 12px;
+}
+
+.time-wheel__item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 48px;
+  padding: 0;
+  font-family: inherit;
+  font-variant-numeric: tabular-nums;
+  color: var(--faint);
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+  scroll-snap-align: center;
+  transition: color 0.12s ease;
+}
+
+.time-wheel__num {
+  font-size: 16px;
+  line-height: 1;
+  color: inherit;
+  transition: font-size 0.12s ease, color 0.12s ease;
+}
+
+.time-wheel__item--active .time-wheel__num {
+  font-size: 26px;
+  font-weight: 600;
+  color: var(--sage-deep);
+}
+
+.time-wheel__unit {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  margin-left: 18px;
+  font-size: 11.5px;
+  color: var(--sage-deep);
+  opacity: 0;
+  transform: translateY(-20%);
+  transition: opacity 0.12s ease;
+}
+
+.time-wheel__item--active .time-wheel__unit {
+  opacity: 0.9;
+}
+
+.time-picker__actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  width: 100%;
+  margin-top: 14px;
+}
+
+.time-picker__actions .button {
+  width: 100%;
+  padding: 12px 16px;
+  font-size: 14.5px;
+  border-radius: 14px;
+}
+
+.time-picker__cancel {
+  color: var(--ink-soft);
+  background: rgba(122, 110, 96, 0.08);
+  border-color: transparent;
+}
+
+.time-picker__cancel:hover:not(:disabled) {
+  color: var(--ink);
+  background: rgba(122, 110, 96, 0.14);
+  border-color: transparent;
+}
+
+/* ---------------------------------------------------------------------------
    账目列表
 --------------------------------------------------------------------------- */
 
@@ -875,6 +1143,115 @@ select.input {
 .tag--agent {
   color: #7d93a9;
   background: var(--blue-tint);
+}
+
+.tag--used {
+  color: var(--muted);
+  background: rgba(122, 110, 96, 0.12);
+}
+
+/* 我的活动模板 */
+.template-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.template-item {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 0;
+  border-top: 1px solid var(--line-soft);
+}
+
+.template-item:first-child {
+  border-top: none;
+}
+
+.template-item__body {
+  flex: 1 1 200px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.template-item__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.template-item__title {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.template-item__meta {
+  padding: 2px 8px;
+  font-size: 11.5px;
+  white-space: nowrap;
+  color: var(--sage-deep);
+  background: var(--sage-tint);
+  border-radius: 999px;
+}
+
+.template-item__desc {
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+
+.template-item__actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.template-item__confirm {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  max-width: 260px;
+}
+
+/* 已加入当天安排的活动：整条置暗，明确区别于还能点的条目 */
+.template-item--used {
+  opacity: 0.58;
+  filter: grayscale(0.75);
+}
+
+.template-item--used:focus-within {
+  opacity: 0.9;
+}
+
+.template-item--used .template-item__title {
+  color: var(--muted);
+}
+
+.template-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+  background: var(--glass-soft);
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius);
+}
+
+.template-form__title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
 }
 
 .record__category {
@@ -1598,6 +1975,11 @@ select.input {
     padding: 8px 14px;
   }
 
+  .icon-button {
+    width: 44px;
+    height: 44px;
+  }
+
   .report__step {
     width: 44px;
     height: 44px;
@@ -1614,6 +1996,11 @@ select.input {
   .stats--four,
   .form-grid {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* 触屏上时间字段给足 44px 命中高度 */
+  .time-field {
+    min-height: 44px;
   }
 
   .activity {
