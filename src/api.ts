@@ -213,9 +213,9 @@ export function formatAmount(value: number): string {
 // 温隅工作台 · 活动助手
 // ---------------------------------------------------------------------------
 
-export type ActivityType = 'walk' | 'water' | 'stretch' | 'stand'
+export type ActivityType = 'walk' | 'water' | 'stretch' | 'stand' | 'custom'
 export type ActivityStatus = 'planned' | 'completed' | 'postponed' | 'skipped'
-export type ActivitySource = 'auto' | 'agent'
+export type ActivitySource = 'auto' | 'agent' | 'template'
 
 export interface ActivitySettings {
   work_start: string
@@ -242,6 +242,8 @@ export interface ActivityItem {
   scheduled_at: string
   status: ActivityStatus
   source: ActivitySource
+  template_id: number | null
+  duration_minutes: number | null
   postponed_from: string | null
   skip_reason: string | null
 }
@@ -320,6 +322,71 @@ export function confirmSuggestions(date: string, items: SuggestionItem[]): Promi
   return request('/activities/confirm', {
     method: 'POST',
     body: JSON.stringify({ date, items }),
+  })
+}
+
+/** 自定义活动模板：用户自己的常用活动快捷方式；archived_at 非空表示已归档 */
+export interface ActivityTemplate {
+  id: number
+  title: string
+  description: string
+  suggested_duration_minutes: number | null
+  archived_at: string | null
+  created_at: string
+  updated_at: string
+}
+
+export interface ActivityTemplateInput {
+  title: string
+  description: string
+  suggested_duration_minutes: number | null
+}
+
+export interface ActivityTemplateList {
+  items: ActivityTemplate[]
+  total: number
+}
+
+export interface ActivityFromTemplateInput {
+  template_id: number
+  /** 目标日期，不传由后端按今天处理 */
+  date?: string
+  /** 计划时间，不传时由后端自动选当天最近的可用时间点 */
+  scheduled_at?: string
+  /** 不传沿用模板建议时长；传 null 表示不设置时长 */
+  duration_minutes?: number | null
+}
+
+export function listActivityTemplates(): Promise<ActivityTemplateList> {
+  return request('/activity-templates')
+}
+
+export function createActivityTemplate(input: ActivityTemplateInput): Promise<ActivityTemplate> {
+  return request('/activity-templates', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  })
+}
+
+export function updateActivityTemplate(
+  id: number,
+  input: ActivityTemplateInput,
+): Promise<ActivityTemplate> {
+  return request(`/activity-templates/${id}`, {
+    method: 'PUT',
+    body: JSON.stringify(input),
+  })
+}
+
+export function archiveActivityTemplate(id: number): Promise<ActivityTemplate> {
+  return request(`/activity-templates/${id}/archive`, { method: 'POST' })
+}
+
+/** 把模板复制成一条普通活动，写库前由后端重新校验模板归属与时间 */
+export function createActivityFromTemplate(input: ActivityFromTemplateInput): Promise<ActivityItem> {
+  return request('/activities/from-template', {
+    method: 'POST',
+    body: JSON.stringify(input),
   })
 }
 

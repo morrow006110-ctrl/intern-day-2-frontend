@@ -25,6 +25,14 @@ function base(size: number) {
   }
 }
 
+export function IconPlus({ size = 18, className }: IconProps) {
+  return (
+    <svg {...base(size)} className={className}>
+      <path d="M12 5v14M5 12h14" />
+    </svg>
+  )
+}
+
 export function IconSparkle({ size = 18, className }: IconProps) {
   return (
     <svg {...base(size)} className={className}>
