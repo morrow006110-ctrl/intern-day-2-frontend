@@ -201,6 +201,8 @@ CopilotKit 当前版本的官方集成方式是 Runtime + `HttpAgent`。直连�
 ## 环境变量
 - VITE_API_BASE_URL：后端基地址，默认 http://localhost:8000
   （浏览器直连宿主机映射端口，不能用容器名或容器内 localhost）
+- VITE_RUNTIME_URL：Agent Runtime 地址，默认 `/api/copilotkit`（Web 走 Vite 同源代理）
+  （Android App 内没有 Vite 代理，构建时需填电脑上的完整地址，如 `http://<电脑 IP>:3001/api/copilotkit`）
 
 ## 开发环境与启动
 - 开发：VS Code「Reopen in Container」，pnpm install → pnpm dev --host 0.0.0.0
@@ -232,6 +234,7 @@ adb install -r android/app/build/outputs/apk/debug/app-debug.apk
 ### 后端地址如何切换
 - WebView 的页面源固定是 Capacitor 的 `https://localhost`，不是电脑的 localhost；后端地址由构建时的 `VITE_API_BASE_URL` 写进 JS。
 - 本地联调在 `.env.android.local` 写电脑局域网地址，例如 `VITE_API_BASE_URL=http://<电脑 WLAN IP>:8001`（该文件被 `*.local` 忽略，不入库）；普通开发仍用 `.env` 的 `http://localhost:8001`。
+- Agent 对话还需要 Runtime：App 内没有 Vite 代理，`.env.android.local` 同时写 `VITE_RUNTIME_URL=http://<电脑 WLAN IP>:3001/api/copilotkit`；电脑上需先启动 `docker compose up -d runtime`（`AGENT_BACKEND_URL` 指向后端映射端口，如 `http://host.docker.internal:8001`）。Runtime 未启动或地址写错时，助手页会显示「无法连接助手服务…」并提供「重试连接」。
 - 换网络 / 换 IP：改 `.env.android.local` 后依次执行 `pnpm build:android` → `cap sync` → `gradlew assembleDebug` → `adb install -r`，没有硬编码地址。
 - 真机：手机与电脑连同一 Wi-Fi，手机访问电脑 WLAN IP；模拟器：可直接访问电脑 WLAN IP（本机实测），或按 Android 惯例用 `http://10.0.2.2:<端口>` 访问宿主机。
 - 后端需在 `CORS_ORIGINS` 中放行 `https://localhost`；后端 8000 被占用时可在后端仓库用 `compose.override.yaml` 映射 `8001:8000`（该本地覆盖文件不入库）。
