@@ -26,6 +26,8 @@ import {
   type ActivityStatus,
   type WeeklyStats,
 } from './api'
+import ActivityTemplates from './ActivityTemplates'
+import TimeWheelPicker from './TimeWheelPicker'
 import { IconClock, IconDone, IconPlan, IconSkip } from './icons'
 
 /** 视图由侧栏控制，页面本身不再维护切换状态 */
@@ -132,6 +134,20 @@ export default function ActivityPage({ view, reloadSignal }: ActivityPageProps) 
     void reloadRef.current()
   }, [reloadSignal])
 
+  // 操作成功提示只短暂出现，自动消失；错误提示仍常驻
+  useEffect(() => {
+    if (!actionMessage) return
+    const timer = window.setTimeout(() => setActionMessage(null), 3000)
+    return () => window.clearTimeout(timer)
+  }, [actionMessage])
+
+  // 保存成功提示只短暂出现，自动消失，错误提示仍常驻
+  useEffect(() => {
+    if (!settingsSaved) return
+    const timer = window.setTimeout(() => setSettingsSaved(null), 3000)
+    return () => window.clearTimeout(timer)
+  }, [settingsSaved])
+
   const summary = useMemo(() => {
     const done = items.filter((item) => item.status === 'completed').length
     const skipped = items.filter((item) => item.status === 'skipped').length
@@ -140,6 +156,21 @@ export default function ActivityPage({ view, reloadSignal }: ActivityPageProps) 
     ).length
     return { total: items.length, done, skipped, pending }
   }, [items])
+
+  // 当天仍待处理（待处理/已推迟）的模板活动，对应的模板标记为「已使用」并变暗
+  const usedTemplateIds = useMemo(
+    () =>
+      new Set(
+        items
+          .filter(
+            (item) =>
+              item.template_id !== null &&
+              (item.status === 'planned' || item.status === 'postponed'),
+          )
+          .map((item) => item.template_id as number),
+      ),
+    [items],
+  )
 
   // 补满周一到周日：没有记录的日期显示 0，比只列出有数据的天更直观
   const weekDays = useMemo(() => {
@@ -168,15 +199,16 @@ export default function ActivityPage({ view, reloadSignal }: ActivityPageProps) 
     setStats(weekly)
   }
 
-  async function handleGenerate(overwrite: boolean) {
+  async function handleGenerate() {
     if (generating) return
     setGenerating(true)
     setActionError(null)
     setActionMessage(null)
     try {
-      await generateActivities(date, overwrite)
+      // 始终按当前设置重排今日安排：未处理的自动活动重新生成，手动使用模板加入的活动保留
+      await generateActivities(date, true)
       await refresh()
-      setActionMessage(overwrite ? '已按当前设置重新生成今天的安排。' : '已生成今天的安排。')
+      setActionMessage('已生成今天的安排。')
     } catch (err) {
       setActionError(err instanceof ApiError ? err.message : '生成失败，请稍后重试')
     } finally {
@@ -229,7 +261,7 @@ export default function ActivityPage({ view, reloadSignal }: ActivityPageProps) 
       const saved = await saveActivitySettings(draft)
       setSettings(saved)
       setDraft(saved)
-      setSettingsSaved('设置已保存，可以回到「今日安排」重新生成。')
+      setSettingsSaved('设置成功')
     } catch (err) {
       setSettingsError(err instanceof ApiError ? err.message : '保存失败，请稍后重试')
     } finally {
@@ -300,18 +332,10 @@ export default function ActivityPage({ view, reloadSignal }: ActivityPageProps) 
                 <button
                   className="button button--small"
                   type="button"
-                  onClick={() => void handleGenerate(false)}
+                  onClick={() => void handleGenerate()}
                   disabled={generating}
                 >
                   {generating ? '生成中…' : '生成今日安排'}
-                </button>
-                <button
-                  className="button button--small"
-                  type="button"
-                  onClick={() => void handleGenerate(true)}
-                  disabled={generating}
-                >
-                  重新生成
                 </button>
               </div>
             </div>
@@ -330,7 +354,7 @@ export default function ActivityPage({ view, reloadSignal }: ActivityPageProps) 
 
             {items.length === 0 ? (
               <p className="empty">
-                今天还没有安排。先点「生成今日安排」，系统会按你在设置里的时段自动排几次活动。
+                今天还没有安排。在下方「我的活动」里点「使用」，把活动添加到今天。
               </p>
             ) : (
               <ul className="activity-list">
@@ -347,7 +371,12 @@ export default function ActivityPage({ view, reloadSignal }: ActivityPageProps) 
                           </span>
                           {item.source === 'agent' ? <span className="tag tag--agent">建议</span> : null}
                         </div>
-                        <p className="activity__desc">{item.description}</p>
+                        {item.description ? (
+                          <p className="activity__desc">{item.description}</p>
+                        ) : null}
+                        {item.duration_minutes !== null ? (
+                          <p className="activity__meta">预计约 {item.duration_minutes} 分钟</p>
+                        ) : null}
                         {item.postponed_from ? (
                           <p className="activity__meta">
                             原计划 {item.postponed_from}，已改到 {item.scheduled_at}
@@ -389,6 +418,12 @@ export default function ActivityPage({ view, reloadSignal }: ActivityPageProps) 
               </ul>
             )}
           </section>
+
+          <ActivityTemplates
+            date={date}
+            usedTemplateIds={usedTemplateIds}
+            onCreated={refresh}
+          />
         </>
       ) : null}
 
@@ -400,24 +435,16 @@ export default function ActivityPage({ view, reloadSignal }: ActivityPageProps) 
           </div>
 
           <div className="form-grid">
-            <label className="field">
-              <span className="field__label">工作开始</span>
-              <input
-                className="input"
-                type="time"
-                value={draft.work_start}
-                onChange={(event) => setDraft({ ...draft, work_start: event.target.value })}
-              />
-            </label>
-            <label className="field">
-              <span className="field__label">工作结束</span>
-              <input
-                className="input"
-                type="time"
-                value={draft.work_end}
-                onChange={(event) => setDraft({ ...draft, work_end: event.target.value })}
-              />
-            </label>
+            <TimeWheelPicker
+              label="工作开始"
+              value={draft.work_start}
+              onChange={(value) => setDraft({ ...draft, work_start: value })}
+            />
+            <TimeWheelPicker
+              label="工作结束"
+              value={draft.work_end}
+              onChange={(value) => setDraft({ ...draft, work_end: value })}
+            />
             <label className="field">
               <span className="field__label">每日次数</span>
               <input
@@ -432,44 +459,28 @@ export default function ActivityPage({ view, reloadSignal }: ActivityPageProps) 
               />
             </label>
 
-            <label className="field">
-              <span className="field__label">上午可活动（开始）</span>
-              <input
-                className="input"
-                type="time"
-                value={draft.morning_start}
-                onChange={(event) => setDraft({ ...draft, morning_start: event.target.value })}
-              />
-            </label>
-            <label className="field">
-              <span className="field__label">上午可活动（结束）</span>
-              <input
-                className="input"
-                type="time"
-                value={draft.morning_end}
-                onChange={(event) => setDraft({ ...draft, morning_end: event.target.value })}
-              />
-            </label>
+            <TimeWheelPicker
+              label="上午可活动（开始）"
+              value={draft.morning_start}
+              onChange={(value) => setDraft({ ...draft, morning_start: value })}
+            />
+            <TimeWheelPicker
+              label="上午可活动（结束）"
+              value={draft.morning_end}
+              onChange={(value) => setDraft({ ...draft, morning_end: value })}
+            />
             <div className="field" />
 
-            <label className="field">
-              <span className="field__label">下午可活动（开始）</span>
-              <input
-                className="input"
-                type="time"
-                value={draft.afternoon_start}
-                onChange={(event) => setDraft({ ...draft, afternoon_start: event.target.value })}
-              />
-            </label>
-            <label className="field">
-              <span className="field__label">下午可活动（结束）</span>
-              <input
-                className="input"
-                type="time"
-                value={draft.afternoon_end}
-                onChange={(event) => setDraft({ ...draft, afternoon_end: event.target.value })}
-              />
-            </label>
+            <TimeWheelPicker
+              label="下午可活动（开始）"
+              value={draft.afternoon_start}
+              onChange={(value) => setDraft({ ...draft, afternoon_start: value })}
+            />
+            <TimeWheelPicker
+              label="下午可活动（结束）"
+              value={draft.afternoon_end}
+              onChange={(value) => setDraft({ ...draft, afternoon_end: value })}
+            />
             <div className="field" />
 
             <label className="field field--checkbox">
@@ -489,24 +500,16 @@ export default function ActivityPage({ view, reloadSignal }: ActivityPageProps) 
             {/* 只有勾选后才展开具体时间，未启用时不留两个读不了的空输入框 */}
             {draft.quiet_start !== null ? (
               <>
-                <label className="field">
-                  <span className="field__label">免打扰开始</span>
-                  <input
-                    className="input"
-                    type="time"
-                    value={draft.quiet_start ?? ''}
-                    onChange={(event) => setDraft({ ...draft, quiet_start: event.target.value })}
-                  />
-                </label>
-                <label className="field">
-                  <span className="field__label">免打扰结束</span>
-                  <input
-                    className="input"
-                    type="time"
-                    value={draft.quiet_end ?? ''}
-                    onChange={(event) => setDraft({ ...draft, quiet_end: event.target.value })}
-                  />
-                </label>
+                <TimeWheelPicker
+                  label="免打扰开始"
+                  value={draft.quiet_start}
+                  onChange={(value) => setDraft({ ...draft, quiet_start: value })}
+                />
+                <TimeWheelPicker
+                  label="免打扰结束"
+                  value={draft.quiet_end ?? '14:00'}
+                  onChange={(value) => setDraft({ ...draft, quiet_end: value })}
+                />
               </>
             ) : null}
           </div>
@@ -561,15 +564,19 @@ export default function ActivityPage({ view, reloadSignal }: ActivityPageProps) 
 
           <div className="inline-actions">
             <button className="button button--primary" type="submit" disabled={savingSettings}>
-              {savingSettings ? '保存中…' : '保存设置'}
+              {savingSettings ? '保存中…' : '保存'}
             </button>
             <button
               className="button"
               type="button"
-              onClick={() => setDraft(settings ?? EMPTY_SETTINGS)}
+              onClick={() => {
+                setDraft(EMPTY_SETTINGS)
+                setSettingsError(null)
+                setSettingsSaved(null)
+              }}
               disabled={savingSettings}
             >
-              还原
+              恢复默认
             </button>
           </div>
         </form>
