@@ -24,9 +24,14 @@ import {
   type SuggestionItem,
   type User,
 } from './api'
+import {
+  AGENT_ID,
+  AGENT_RUNTIME_URL,
+  probeAgentRuntime,
+  runtimeFailureMessage,
+  type RuntimeFailure,
+} from './agentRuntime'
 
-const AGENT_ID = 'sedentary_assistant'
-const RUNTIME_URL = '/api/copilotkit'
 const MAX_QUESTION_LENGTH = 200
 
 /** 每次请求都取当前令牌，退出登录后不会继续带着旧凭证 */
@@ -141,6 +146,10 @@ function describeRunError(error: unknown): string {
   const message = error instanceof Error ? error.message : ''
   if (/401|未登录|登录已失效|Unauthorized/i.test(message)) {
     return '登录已失效，请重新登录'
+  }
+  // Runtime 中途关闭 / 断网时浏览器只抛通用网络错误，换成用户能看懂的提示
+  if (/failed to fetch|networkerror|load failed|fetch failed|econnrefused|err_connection/i.test(message)) {
+    return runtimeFailureMessage('unreachable')
   }
   return RUN_FAILED_MESSAGE
 }
@@ -541,15 +550,39 @@ interface AgentPanelProps {
   onActivitiesSaved?: () => void
 }
 
+type RuntimeState = 'checking' | 'ready' | 'failed'
+
 export default function AgentPanel({ open, onClose, user, onActivitiesSaved }: AgentPanelProps) {
   const closeRef = useRef<HTMLButtonElement>(null)
   // 首次打开才挂载 Provider：没用到助手时不去请求 Runtime；
   // 关掉抽屉后保持挂载，本轮对话的上下文不会丢
   const [mounted, setMounted] = useState(false)
+  // 先确认 Runtime 可连再挂 Provider：连不上时显示明确错误与「重试连接」，不停在加载中
+  const [runtimeState, setRuntimeState] = useState<RuntimeState>('checking')
+  const [runtimeFailure, setRuntimeFailure] = useState<RuntimeFailure>('unreachable')
+  const [probeAttempt, setProbeAttempt] = useState(0)
 
   useEffect(() => {
     if (open) setMounted(true)
   }, [open])
+
+  useEffect(() => {
+    if (!mounted) return
+    let cancelled = false
+    setRuntimeState('checking')
+    void probeAgentRuntime(AGENT_RUNTIME_URL).then((result) => {
+      if (cancelled) return
+      if (result.ok) {
+        setRuntimeState('ready')
+        return
+      }
+      setRuntimeFailure(result.reason)
+      setRuntimeState('failed')
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [mounted, probeAttempt])
 
   useEffect(() => {
     if (!open) return
@@ -583,15 +616,36 @@ export default function AgentPanel({ open, onClose, user, onActivitiesSaved }: A
         </header>
 
         <div className="agent-drawer__body">
-          <CopilotKitProvider
-            runtimeUrl={RUNTIME_URL}
-            agentId={AGENT_ID}
-            headers={authHeaders}
-            showDevConsole={false}
-            enableInspector={false}
-          >
-            <AgentChat onActivitiesSaved={onActivitiesSaved} />
-          </CopilotKitProvider>
+          {runtimeState === 'checking' ? (
+            <div className="agent-connect" role="status">
+              <p className="agent-connect__text">正在连接助手…</p>
+            </div>
+          ) : null}
+
+          {runtimeState === 'failed' ? (
+            <div className="agent-connect agent-connect--failed" role="alert">
+              <p className="agent-connect__text">{runtimeFailureMessage(runtimeFailure)}</p>
+              <button
+                className="button button--primary button--small"
+                type="button"
+                onClick={() => setProbeAttempt((count) => count + 1)}
+              >
+                重试连接
+              </button>
+            </div>
+          ) : null}
+
+          {runtimeState === 'ready' ? (
+            <CopilotKitProvider
+              runtimeUrl={AGENT_RUNTIME_URL}
+              agentId={AGENT_ID}
+              headers={authHeaders}
+              showDevConsole={false}
+              enableInspector={false}
+            >
+              <AgentChat onActivitiesSaved={onActivitiesSaved} />
+            </CopilotKitProvider>
+          ) : null}
         </div>
       </aside>
     </div>
